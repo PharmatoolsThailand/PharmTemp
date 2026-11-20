@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>PharmTemp — เฝ้าระวังอุณหภูมิวัคซีน</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <div class="top">
+      <div class="logo">
+        <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 13V8"/></svg></div>
+        <div><h1>PharmTemp</h1><div class="sub">เฝ้าระวังอุณหภูมิวัคซีน · กลุ่มงานเภสัชกรรม</div></div>
+      </div>
+      <span id="syncst" class="syncst" style="display:none"></span>
+      <div class="clock"><span class="live" aria-hidden="true"></span><span id="clock">—</span></div>
+      <button class="iconbtn" id="refresh" title="รีเฟรช" aria-label="รีเฟรช"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg></button>
+      <button class="iconbtn" id="settings" title="ตั้งค่า" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    </div>
+
+    <div id="groups"></div>
+
+    <footer>
+      อ่านค่าสดจากเครื่องวัดผ่าน Google Sheet · รายงานประจำเดือนกรอกอัตโนมัติจากข้อมูลที่บันทึก · ช่วงมาตรฐาน 2–8 °C
+    </footer>
+  </div>
+
+  <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="รายละเอียดตู้เย็น">
+    <div class="sheet" id="sheet"></div>
+  </div>
+  <div class="npop" id="npop" role="dialog" aria-modal="true" aria-label="เขียนหมายเหตุ">
+    <div class="ncard">
+      <div class="nhd"><b id="nttl">หมายเหตุ</b><span id="nsub"></span></div>
+      <textarea id="ntext" class="nta" rows="3" placeholder="พิมพ์หมายเหตุ เช่น ปรับอุณหภูมิเครื่องลง / ปิดประตูตู้เย็นไม่สนิท"></textarea>
+      <div class="nbtns">
+        <button class="btn" id="ndel" type="button">ลบ</button>
+        <span style="flex:1"></span>
+        <button class="btn" id="ncancel" type="button">ยกเลิก</button>
+        <button class="btn pri" id="nsave" type="button">บันทึก</button>
+      </div>
+    </div>
+  </div>
+  <div class="npop" id="setpop" role="dialog" aria-modal="true" aria-label="ตั้งค่า">
+    <div class="setcard">
+      <div class="sethd"><b>⚙️ ตั้งค่าระบบ</b><button class="rx" id="setclose" aria-label="ปิด" type="button">×</button></div>
+      <div id="setbody"></div>
+      <div class="setfoot">
+        <button class="btn" id="setreset" type="button">↺ รีเซ็ตตำแหน่งผังทุกห้อง</button>
+        <span style="flex:1"></span>
+        <button class="btn" id="setcancel" type="button">ยกเลิก</button>
+        <button class="btn pri" id="setsave" type="button">💾 บันทึก</button>
+      </div>
+    </div>
+  </div>
+  <div class="npop" id="cfpop" role="dialog" aria-modal="true" aria-label="ยืนยัน">
+    <div class="cfcard">
+      <div class="cfhd" id="cfttl">ยืนยันการลบ</div>
+      <p class="cfmsg" id="cfmsg"></p>
+      <div class="cfbtns"><button class="btn" id="cfno" type="button">ยกเลิก</button><button class="btn danger" id="cfyes" type="button">ลบ</button></div>
+    </div>
+  </div>
+  <div id="printarea"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/report.js"></script>
+  <script src="js/plan.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/detail.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
