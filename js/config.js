@@ -16,7 +16,7 @@ const FRIDGE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" 
 // หมายเหตุ: บน host สาธารณะ URL นี้เห็นได้ใน source — ตั้ง CMD_KEY ใน Script Properties กันคนแปลกหน้าสั่งเครื่อง
 const PT_DEFAULT_EXEC = "https://script.google.com/macros/s/AKfycby5KdtbJpuQnwW7Ptznuwqe37MS6RJF3iO3g_FMaybmAvdeZa_oqxgvA77lE5VvGAR-xA/exec";
 const PT_SCHEMA = 1;                  // เลขรุ่นโครงสร้าง bundle ที่เก็บบนชีต
-const ONLINE_MS = 15 * 60 * 1000;     // เห็นสัญญาณภายใน 15 นาที = ออนไลน์
+const ONLINE_MS = 20 * 60 * 1000;     // เห็นสัญญาณภายใน 20 นาที = ออนไลน์ (เครื่องรายงานตัวทุก 5 นาที -> พลาด 3 ครั้งติดถึงขึ้นออฟไลน์ ตรงกับเกณฑ์แจ้ง LINE)
 
 // ---- กราฟ 24 ชม. (ขนาดปรับตามจอ) ----
 const CHART = { w:1180, h:150, ml:28, mr:34, mt:12, mb:20, fs:8, sw:1 };

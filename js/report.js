@@ -4,20 +4,33 @@
 
 const TIMES48 = (function(){ const a = []; for(let i=0;i<48;i++) a.push(pad(Math.floor(i/2)) + ":" + (i%2?"30":"00")); return a; })();
 
+// จับ readings ของเดือน (Y,M) ลงช่อง 30 นาที -> ค่าเฉลี่ยของแต่ละช่อง (S1/S2/เฉลี่ย)
+// ใช้ร่วมกันทั้ง "ตาราง" และ "กราฟรายเดือน" -> ตัวเลขบนกราฟกับในตารางตรงกันเสมอ
+// คืน { [day*48+slot]: {ts: เวลาต้นช่อง (:00/:30), s1, s2, avg} }
+function monthSlots(d, Y, M){
+  const ym = Y + pad(M+1);
+  const rows = (d.month && d.month.ym === ym) ? d.month.rows : [];
+  const bins = {};
+  rows.forEach(r => { if(r.ts == null) return;
+    const x = new Date(r.ts); if(x.getFullYear() !== Y || x.getMonth() !== M) return;
+    const k = x.getDate() * 48 + Math.floor((x.getHours()*60 + x.getMinutes()) / 30);
+    const b = bins[k] || (bins[k] = { s1:[0,0], s2:[0,0], avg:[0,0] });
+    ["s1","s2","avg"].forEach(f => { if(r[f] != null){ b[f][0] += r[f]; b[f][1]++; } }); });
+  const mean = a => a[1] ? a[0] / a[1] : null, out = {};
+  Object.keys(bins).forEach(k => { const day = Math.floor(k / 48), s = k % 48, b = bins[k];
+    out[k] = { ts: new Date(Y, M, day, Math.floor(s/2), (s%2) * 30).getTime(),
+               s1: mean(b.s1), s2: mean(b.s2), avg: mean(b.avg) }; });
+  return out;
+}
+
 // รวม readings ของเดือน (Y,M) เป็นตาราง [{day, av:[48] (null ได้), note}]
 function buildMonthData(d, Y, M){
   const days = new Date(Y, M+1, 0).getDate(), ym = Y + pad(M+1);
-  const rows = (d.month && d.month.ym === ym) ? d.month.rows : [];
-  const bins = {};                                   // bins[day][slot] = {sum,count}
-  rows.forEach(r => { if(r.avg == null || r.ts == null) return;
-    const x = new Date(r.ts); if(x.getFullYear() !== Y || x.getMonth() !== M) return;
-    const day = x.getDate(), slot = Math.floor((x.getHours()*60 + x.getMinutes()) / 30);
-    (bins[day] = bins[day] || {}); const b = (bins[day][slot] = bins[day][slot] || { sum:0, count:0 });
-    b.sum += r.avg; b.count++; });
+  const sl = monthSlots(d, Y, M);
   const md = [];
   for(let day = 1; day <= days; day++){
     const key = "pt_nx_" + d.id + "_" + ym + "_" + day, notes = getNotes(key);
-    const av = []; for(let s = 0; s < 48; s++){ const b = bins[day] && bins[day][s]; av.push(b ? b.sum/b.count : null); }
+    const av = []; for(let s = 0; s < 48; s++){ const c = sl[day*48 + s]; av.push(c ? c.avg : null); }
     md.push({ day, av, note: noteStr(notes), notes, key });
   }
   return { days, ym, md };
@@ -81,7 +94,7 @@ function reportBodyHtml(d, g, Y, M, md){
 }
 
 // ---- กราฟเส้นทั้งเดือน แตก 4 แถว · แกน Y ปรับตามข้อมูล (ไม่ล็อก แต่ครอบ 2–8 เสมอ) ----
-function monthPanelSvg(pts, t0, t1, lo, hi){
+function monthPanelSvg(pts, t0, t1, lo, hi, gap){
   const w = 1200, h = 138, ml = 30, mr = 40, mt = 9, mb = 17, fs = 9;
   const pw = w - ml - mr, ph = h - mt - mb, step = gridStep(lo, hi);
   const x = ts => ml + pw * (ts - t0) / (t1 - t0), y = v => mt + ph * (1 - (v - lo) / (hi - lo));
@@ -93,15 +106,15 @@ function monthPanelSvg(pts, t0, t1, lo, hi){
   for(let t = t0; t <= t1; t += DAY_MS){ const xx = x(t).toFixed(1);
     xl += '<line x1="' + xx + '" y1="' + mt + '" x2="' + xx + '" y2="' + (h-mb) + '" stroke="#eef1f3" stroke-width="0.7"/>' +
           '<text x="' + xx + '" y="' + (h-fs*0.4) + '" text-anchor="middle" font-size="' + fs + '" fill="#8a9298">' + new Date(t).getDate() + '</text>'; }
-  const pathOf = (key,color,wd,dash) => '<path d="' + seriesPath(pts, key, x, y) + '" fill="none" stroke="' + color + '" stroke-width="' + wd + '"' + (dash?' stroke-dasharray="'+dash+'"':'') + '/>';
+  const pathOf = (key,color,wd,dash) => '<path d="' + seriesPath(pts, key, x, y, gap) + '" fill="none" stroke="' + color + '" stroke-width="' + wd + '"' + (dash?' stroke-dasharray="'+dash+'"':'') + '/>';
   return '<svg class="mg" viewBox="0 0 ' + w + ' ' + h + '">' + grid + yl + xl + lim(HI,'8°') + lim(LO,'2°') +
     pathOf('s2','#1899b0',1.1) + pathOf('avg','#e58a2a',1,'4 3') + pathOf('s1','#2d6cdf',1.5) + '</svg>';
 }
 // panels + legend (ใช้ได้ทั้งพิมพ์กระดาษ และโชว์ในแท็บรายงานบนหน้าจอ)
+// พล็อต "จุดละ 30 นาที" เท่ากับช่องในตาราง (ไม่พล็อตทุก reading — เส้นไม่เบียด อ่านง่าย)
 function monthGraphPanels(d, Y, M){
-  const rows = ((d.month && d.month.ym === (Y + pad(M+1))) ? d.month.rows : [])
-    .filter(r => r.ts != null).filter(r => { const x = new Date(r.ts); return x.getFullYear() === Y && x.getMonth() === M; })
-    .sort((a,b) => a.ts - b.ts);
+  const sl = monthSlots(d, Y, M);
+  const rows = Object.keys(sl).map(k => sl[k]).sort((a,b) => a.ts - b.ts);
   const dim = new Date(Y, M+1, 0).getDate(), PANELS = 4, per = Math.ceil(dim/PANELS);
   const ranges = []; for(let i=0;i<PANELS;i++){ const a = i*per+1, b = Math.min((i+1)*per, dim); if(a <= dim) ranges.push([a,b]); }
   const vals = []; rows.forEach(r => vals.push(r.s1, r.s2, r.avg));   // แกน Y เดียวกันทุกแถว (เทียบกันได้)
@@ -110,7 +123,7 @@ function monthGraphPanels(d, Y, M){
   ranges.forEach(rg => {
     const t0 = new Date(Y, M, rg[0], 0, 0, 0).getTime(), t1 = new Date(Y, M, rg[1], 23, 59, 59).getTime();
     const pts = rows.filter(r => r.ts >= t0 && r.ts <= t1);
-    const svg = pts.length ? monthPanelSvg(pts, t0, t1, yr.lo, yr.hi)
+    const svg = pts.length ? monthPanelSvg(pts, t0, t1, yr.lo, yr.hi, gapMs(d))
       : '<svg class="mg" viewBox="0 0 1200 138"><text x="600" y="72" text-anchor="middle" font-size="12" fill="#9aa2a8">ไม่มีข้อมูลในช่วงนี้</text></svg>';
     body += '<div class="mgrow"><div class="mglab">วันที่ ' + rg[0] + '–' + rg[1] + '</div>' + svg + '</div>';
   });

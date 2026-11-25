@@ -7,6 +7,12 @@ document.getElementById("setcancel").onclick = closeSettings;
 document.getElementById("setsave").onclick = applySettings;
 document.getElementById("setreset").onclick = () => { for(let i=0;i<60;i++) localStorage.removeItem("pt_map2_g"+i); try{ PTSYNC.push("layout"); }catch(e){} render(); closeSettings(); };
 
+// ปุ่ม 🔔 การแจ้งเตือน LINE (+ แถบแจ้ง "ปิดอยู่" บนหน้าหลัก กดแล้วเปิดตั้งค่าเหมือนกัน)
+document.getElementById("ntfbtn").onclick = openNotify;
+const _ntfbar = document.getElementById("ntfbar");
+_ntfbar.onclick = openNotify;
+_ntfbar.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); openNotify(); } };
+
 // นาฬิกาหัวข้อ
 const clockEl = document.getElementById("clock");
 setInterval(() => { clockEl.textContent = now(); }, 1000);
@@ -17,11 +23,30 @@ document.getElementById("refresh").onclick = () => PTSYNC.refresh();
 
 // เริ่มทันใจ: ค่าตั้ง + "ค่าจริงล่าสุดที่แคชไว้" (restoreCache) โชว์เลยไม่ต้องรอเน็ต
 loadCfg(); buildGroups(); restoreCache(); render();
-PTSYNC.hydrate();                                 // แล้วดึงของสดจากชีตทับทันที (auto-retry ถ้าพลาด)
+ntfDeepLink();                                    // เปิดจากลิงก์ใน LINE (#d=<เครื่อง>) -> เปิดตู้นั้นเลย ถ้ารู้จักตู้แล้ว
+PTSYNC.hydrate().then(() => ntfDeepLink());       // แล้วดึงของสดจากชีตทับทันที (auto-retry ถ้าพลาด) · เครื่องใหม่: ลองเปิดตู้อีกครั้งหลังได้ค่าตั้ง
+addEventListener("hashchange", () => { _ntfDeep = false; ntfDeepLink(); });
 
-// รีเฟรชค่าปัจจุบัน (live) ทุก 1 นาที — เบา (เรียก state ครั้งเดียว) + แคชไว้
-setInterval(async () => { if(!PTSYNC.exec()) return;
-  try{ const st = await API.state(); PTLIVE = st.live || {}; saveLiveCache(); applyLive(); render(); }catch(e){} }, 60000);
+// รีเฟรชอัตโนมัติ — ดึงครั้งเดียว ทุกส่วนของหน้าอ่านสำเนาเดียวกัน:
+//   · ทุก 2 นาที: ค่าปัจจุบัน (live) ของทุกตู้ = state แบบเบา 1 คำขอ -> การ์ด · ผัง · ป๊อปอัปที่เปิดอยู่
+//   · ทุก ~10 นาที: 24 ชม. ของทุกตู้ = 1 คำขอ -> การ์ด · กราฟ · ต่ำสุด/สูงสุด · ป๊อปอัป · แท็บการเชื่อมต่อ · เติมรายงานเดือนปัจจุบัน
+//   · ป๊อปอัปไม่ดึงอะไรแยกเอง (เดิมดึง 24 ชม. ซ้ำทุก 2 นาที + ทั้งเดือนทุก 5 นาที) · รายงานเดือนดึงเมื่อเปิดแท็บรายงานเท่านั้น
+// ลดภาระ Apps Script (โควตาของบัญชีใช้ร่วมกับแอปอื่นของห้องยา):
+//   · เครื่องรายงานตัวทุก 5 นาที และเหตุด่วนส่งทันที + มี LINE เตือนอยู่แล้ว
+//   · แท็บที่ซ่อนอยู่ / จอพับ = ไม่ดึงเลย · กลับมาเปิดดู = ดึงทันที
+const TICK_MS = 120000, DAYS_EVERY_MS = 10 * 60 * 1000;
+let _lastTick = Date.now();
+async function tickLive(){
+  if(!PTSYNC.exec() || document.hidden) return;
+  _lastTick = Date.now();
+  try{ const st = await API.state(true); setState(st); applyLive(); render(); }catch(e){}
+  if(!_ntfDeep) ntfDeepLink();                    // ลิงก์จาก LINE ที่ยังเปิดไม่ได้ (ค่าตั้งเพิ่งมา)
+  if(DETAIL) refreshDetail();                     // วาดใหม่ด้วยค่าสด (ไม่ดึงเพิ่ม)
+  if(openDevCfg.refresh) openDevCfg.refresh();    // ป๊อปอัปตั้งค่าเครื่องเปิดอยู่ -> ตัวอย่างตามค่าสด
+  if(Date.now() - DAYS_TRY > DAYS_EVERY_MS - 30000) loadDays();   // ลองล่าสุด (สำเร็จหรือพลาด) นับรอบเดียวกัน -> ล่มไม่ยิงถี่
+}
+setInterval(tickLive, TICK_MS);
+document.addEventListener("visibilitychange", () => { if(!document.hidden && Date.now() - _lastTick > 60000) tickLive(); });
 // ลองส่งค่าที่ค้าง (เขียนออฟไลน์) ทุก 1 นาที
 setInterval(() => PTSYNC.flush(), 60000);
 

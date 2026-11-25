@@ -2,9 +2,19 @@
    UI เรียกผ่าน API.* / PTSYNC.* เท่านั้น — ถ้าเปลี่ยน backend ในอนาคต แก้ไฟล์นี้ไฟล์เดียว
    Apps Script ส่ง CORS (ACAO:*) -> fetch ธรรมดาอ่านได้จากทุก origin รวม file:// (ไม่ใช้ JSONP) */
 
-let PTLIVE = {};                                  // {deviceCode: {t,s1,s2,a}} ค่าปัจจุบันจาก heartbeat
+let PTLIVE = {};                                  // {deviceCode: {t,s1,s2,a,avg}} ค่าปัจจุบันจาก heartbeat (a = ระดับเตือน 0/1/2)
+let PTDEV  = {};                                  // {deviceCode: {lo,hi,intv_min,...}} ค่าตั้งที่ "เครื่องใช้อยู่จริง" (ชีต Devices)
+let PTPEND = {};                                  // {deviceCode: [คำสั่ง]} คำสั่งที่ยังรอเครื่องมารับ
+let PTNOTIFY = null;                              // ค่าตั้งการแจ้งเตือน LINE {on,until,short,mute} (null = ยังไม่เคยตั้ง = เปิด/แบบเต็ม)
+let PTCAPS = [];                                  // ความสามารถของ Apps Script ที่ deploy อยู่ (รุ่นเก่า = [] -> ปุ่มที่ต้องใช้รุ่นใหม่ถูกปิด)
+// ผลจาก action=state ครั้งเดียว -> ค่าสด + ค่าตั้งของเครื่อง + คำสั่งค้าง (Apps Script รุ่นเก่าไม่มี devices/pend = คงของเดิม)
+function setState(st){ PTLIVE = st.live || {}; if(st.devices) PTDEV = st.devices; PTPEND = st.pend || {};
+  PTCAPS = st.caps || [];
+  if(st.notify) PTNOTIFY = st.notify;                                           // Apps Script รุ่นใหม่ส่งมาแยกทุกครั้ง
+  else if(st.app && st.app.notify != null){ try{ PTNOTIFY = JSON.parse(st.app.notify); }catch(e){} }
+  saveLiveCache(); }
+const ptCan = f => PTCAPS.indexOf(f) >= 0;          // Apps Script ที่ deploy อยู่รองรับฟีเจอร์นี้ไหม (รุ่นเก่า = ไม่ -> ใช้วิธีเดิม)
 
-function toNum(v){ const n = parseFloat(v); return isNaN(n) ? null : n; }
 // ค่าเซนเซอร์: เฟิร์มแวร์ส่ง 0 เมื่อ "หัววัดอ่านไม่ได้" → ถือเป็น "ไม่มีค่า" (null) ไม่ใช่ 0°C
 // (ตู้เย็นวัคซีนช่วง 2–8°C ไม่มีทางอ่านได้ 0.00 เป๊ะ — 0 = ไม่มีหัววัด/อ่านพลาด)
 function sensorVal(v){ const n = parseFloat(v); return (isNaN(n) || n === 0) ? null : n; }
@@ -23,8 +33,7 @@ function readingTs(date, time){
 }
 function mapRow(r){ return { ts: readingTs(r.date, r.time), date: r.date, time: r.time,
   s1: sensorVal(r.s1), s2: sensorVal(r.s2), avg: sensorVal(r.avg),
-  s1low: toNum(r.s1low), s1hi: toNum(r.s1hi), s2low: toNum(r.s2low), s2hi: toNum(r.s2hi),
-  a1: +r.a1 ? 1 : 0, a2: +r.a2 ? 1 : 0 }; }
+  al: (r.al === "" || r.al == null) ? null : +r.al }; }   // range = the device's (Devices sheet), not per row
 
 // ---- HTTP ----
 const PT_exec = () => (ptStr("pt_exec").trim() || PT_DEFAULT_EXEC);
@@ -52,13 +61,35 @@ async function writeKey(key, val){                 // POST -> ยืนยัน
 // ---- อ่านอุณหภูมิจริง ----
 const API = {
   // state: ค่าตั้งที่แชร์ + ค่าปัจจุบันของทุกเครื่อง (ครั้งเดียวได้ทั้งหมด)
-  async state(){ const st = await req("action=state"); if(!st || st.ok === false) throw new Error("state-fail"); return st; },
-  // data: readings 24 ชม. ของเครื่องหนึ่ง
-  async day(code){ if(!code) return []; const r = await req("action=data&device=" + encodeURIComponent(code) + "&n=" + DAY_N);
+  //   lite = รีเฟรชตามรอบ: ไม่เอาผัง/หมายเหตุ/ค่าตั้ง (ใช้แค่ตอนเปิดเว็บ) -> Apps Script ไม่ต้องอ่านแท็บ AppState
+  async state(lite){ const st = await req("action=state" + (lite && ptCan("lite") ? "&lite=1" : ""));
+    if(!st || st.ok === false) throw new Error("state-fail"); return st; },
+  // days: 24 ชม. ของ "หลายตู้ในคำขอเดียว" (เดิมยิงตู้ละ 1 คำขอ -> 20 ตู้ = 20 คำขอทุก 5 นาที) · Apps Script เก็บผลไว้ 5 นาที
+  async days(codes){ const list = (codes || []).filter(Boolean); if(!list.length) return {};
+    const r = await req("action=days&devs=" + list.map(encodeURIComponent).join(","));
+    if(!r.ok) throw new Error(r.error || "days-fail");
+    const o = {}; list.forEach(c => { o[c] = ((r.days || {})[c] || []).map(mapRow).filter(x => x.ts != null).sort((a,b) => a.ts - b.ts); });
+    return o; },
+  // data: readings 24 ชม. ของเครื่องหนึ่ง (Apps Script รุ่นใหม่: ผ่าน days ซึ่งมีแคช)
+  async day(code){ if(!code) return [];
+    if(ptCan("days")) return (await API.days([code]))[code] || [];
+    const r = await req("action=data&device=" + encodeURIComponent(code) + "&n=" + DAY_N);
     return (r.rows || []).map(mapRow).filter(x => x.ts != null).sort((a,b) => a.ts - b.ts); },
   // report: readings ทั้งเดือน
   async month(code, ym){ if(!code) return []; const r = await req("action=report&device=" + encodeURIComponent(code) + "&ym=" + ym);
     return (r.rows || []).map(mapRow).filter(x => x.ts != null); },
+  // cmd: เข้าคิวคำสั่งให้เครื่อง (อ่านคำตอบได้ -> รู้ทันทีถ้าถูกปฏิเสธ เช่น Apps Script รุ่นเก่า / รหัสผิด)
+  async cmd(code, cmd, params){
+    let q = "action=cmd&device=" + encodeURIComponent(code) + "&cmd=" + encodeURIComponent(cmd);
+    Object.keys(params || {}).forEach(k => { q += "&" + k + "=" + encodeURIComponent(params[k]); });
+    const key = ptStr("pt_cmdkey"); if(key) q += "&key=" + encodeURIComponent(key);
+    const r = await req(q, 2); if(!r.ok) throw new Error(r.error || "cmd-fail"); return r; },
+  // notify: บันทึกค่าตั้งการแจ้งเตือน LINE (ใช้รหัสสั่งงานเดียวกับคำสั่งเครื่อง) -> คืนค่าที่ server เก็บจริง
+  //   ส่งซ้ำได้ปลอดภัย: ค่าเดิมซ้ำ = server ไม่ประกาศใน LINE ซ้ำ
+  async notify(obj){
+    let q = "action=notify&value=" + encodeURIComponent(JSON.stringify(obj));
+    const key = ptStr("pt_cmdkey"); if(key) q += "&key=" + encodeURIComponent(key);
+    const r = await req(q, 2); if(!r.ok) throw new Error(r.error || "notify-fail"); return r; },
 };
 
 // เอาค่าปัจจุบันจาก PTLIVE ใส่แต่ละตู้ (ตาม device code ที่จับคู่)
@@ -66,22 +97,29 @@ function applyLive(){
   FRIDGES.forEach(d => { const v = d.id ? PTLIVE[d.id] : null;
     d.live = v ? { s1: sensorVal(v.s1), s2: sensorVal(v.s2), t: v.t, a: v.a } : null; });
 }
-// โหลด readings 24 ชม. ของทุกตู้ที่จับคู่แล้ว (parallel, แคชใน d.day) แล้ว re-render
-async function loadDays(){
-  const list = uniquePairedCodes(); if(!list.length) return;
-  const byCode = {};
-  await Promise.all(list.map(async code => { try{ byCode[code] = await API.day(code); }catch(e){ byCode[code] = d_keep(code); } }));
+// 24 ชม. ของทุกตู้ = "สำเนาเดียว" (d.day) ที่การ์ด · กราฟ · ต่ำสุด/สูงสุด · ป๊อปอัป · แท็บการเชื่อมต่อ ใช้ร่วมกัน
+let DAYS_AT = 0, DAYS_TRY = 0;                    // ได้ครบล่าสุดเมื่อไร / ลองดึงล่าสุดเมื่อไร (ms)
+// โหลด readings 24 ชม. ของทุกตู้ที่จับคู่แล้ว (only = เฉพาะบางเครื่อง: ใช้กับ Apps Script รุ่นเก่าที่ต้องยิงตู้ละคำขอ)
+async function loadDays(only){
+  const list = only || uniquePairedCodes(); if(!list.length) return;
+  const full = !only; if(full) DAYS_TRY = Date.now();
+  let byCode = {}, got = 0;
+  if(ptCan("days")){ try{ byCode = await API.days(list); got = list.length; }catch(e){ list.forEach(c => { byCode[c] = d_keep(c); }); } }   // คำขอเดียวทุกตู้
+  else await Promise.all(list.map(async code => { try{ byCode[code] = await API.day(code); got++; }catch(e){ byCode[code] = d_keep(code); } }));
+  if(full && got) DAYS_AT = Date.now();
   FRIDGES.forEach(d => { if(d.id && byCode[d.id]) d.day = byCode[d.id]; });
   saveDayCache(); try{ render(); }catch(e){}
+  try{ if(typeof DETAIL !== "undefined" && DETAIL) refreshDetail(); }catch(e){}   // ป๊อปอัปที่เปิดอยู่วาดใหม่จากสำเนาเดียวกัน
 }
 function d_keep(code){ const f = FRIDGES.find(x => x.id === code); return (f && f.day) || null; }
 
 // ---- แคชค่าจริงใน localStorage → เปิดเว็บครั้งต่อไปเห็นทันที ไม่ต้องรอเน็ต ----
 function uniquePairedCodes(){ const c = {}; FRIDGES.forEach(d => { if(d.id) c[d.id] = 1; }); return Object.keys(c); }
-function saveLiveCache(){ try{ localStorage.setItem("pt_live_cache", JSON.stringify({ live: PTLIVE, t: Date.now() })); }catch(e){} }
+function saveLiveCache(){ try{ localStorage.setItem("pt_live_cache", JSON.stringify({ live: PTLIVE, dev: PTDEV, ntf: PTNOTIFY, caps: PTCAPS, t: Date.now() })); }catch(e){} }
 function saveDayCache(){ try{ const o = {}; FRIDGES.forEach(d => { if(d.id && d.day) o[d.id] = d.day; }); localStorage.setItem("pt_day_cache", JSON.stringify(o)); }catch(e){} }
 function restoreCache(){
-  try{ const lc = JSON.parse(localStorage.getItem("pt_live_cache")); if(lc && lc.live) PTLIVE = lc.live; }catch(e){}
+  try{ const lc = JSON.parse(localStorage.getItem("pt_live_cache")); if(lc && lc.live) PTLIVE = lc.live; if(lc && lc.dev) PTDEV = lc.dev;
+    if(lc && lc.ntf) PTNOTIFY = lc.ntf; if(lc && lc.caps) PTCAPS = lc.caps; }catch(e){}
   try{ const dc = JSON.parse(localStorage.getItem("pt_day_cache")) || {}; FRIDGES.forEach(d => { if(d.id && dc[d.id] && !d.day) d.day = dc[d.id]; }); }catch(e){}
   applyLive();
 }
@@ -128,7 +166,11 @@ const PTSYNC = (function(){
     if(!exec()){ setStatus("","off"); return; }
     setStatus(hydrateTries ? "กำลังลองใหม่…" : "กำลังโหลด…","busy");
     // เริ่มดึง 24 ชม. ของตู้ที่จับคู่ไว้ (จาก config ในแคช) "พร้อมกับ" state เลย — ขนาน ลด round-trip
-    const pre = {}; uniquePairedCodes().forEach(c => { pre[c] = API.day(c).catch(() => null); });
+    // (Apps Script รุ่นใหม่ที่เคยเห็นแล้ว -> ทุกตู้ในคำขอเดียว · ยังไม่รู้/รุ่นเก่า -> ตู้ละคำขอแบบเดิม
+    //  ห้ามยิง days ไปที่รุ่นเก่า: รุ่นเก่าตีความ action ที่ไม่รู้จักเป็นการบันทึกแถว)
+    const pre = {}, codes0 = uniquePairedCodes(); DAYS_TRY = Date.now();
+    if(ptCan("days") && codes0.length){ const all = API.days(codes0).catch(() => null); codes0.forEach(c => { pre[c] = all.then(o => o ? o[c] : null); }); }
+    else codes0.forEach(c => { pre[c] = API.day(c).catch(() => null); });
     try{
       await flush();                                 // push ค่าที่ค้างก่อน
       const st = await API.state();
@@ -136,7 +178,7 @@ const PTSYNC = (function(){
       if(app.config != null) applyBundle("config", app.config);     // key หาย -> คงของเดิม (โหลดพลาด≠ว่าง)
       if(app.layout != null) applyBundle("layout", app.layout);
       if(app.notes  != null) applyBundle("notes",  app.notes);
-      PTLIVE = st.live || {}; saveLiveCache();
+      setState(st);
       loadCfg(); buildGroups(); applyLive();
       view = ptStr("pt_view") || view; render();
       setStatus("ซิงก์แล้ว " + now().slice(0,5),"ok");
@@ -147,6 +189,7 @@ const PTSYNC = (function(){
         if(rows == null){ try{ rows = await API.day(c); }catch(e){ rows = null; } }
         if(rows) FRIDGES.forEach(d => { if(d.id === c) d.day = rows; });
       }));
+      DAYS_AT = DAYS_TRY = Date.now();
       saveDayCache(); render();
     }catch(e){
       // โหลดพลาด: ไม่ล้างค่า (ยังโชว์แคชล่าสุด) + ลองใหม่อัตโนมัติเร็ว ๆ 2/4/6/8 วิ
@@ -158,7 +201,7 @@ const PTSYNC = (function(){
   async function refresh(){
     if(!exec()) return;
     setStatus("กำลังรีเฟรช…","busy");
-    try{ const st = await API.state(); PTLIVE = st.live || {}; saveLiveCache(); applyLive(); render();
+    try{ const st = await API.state(true); setState(st); applyLive(); render();
       await loadDays(); setStatus("อัปเดตแล้ว " + now().slice(0,5),"ok"); }
     catch(e){ setStatus("รีเฟรชไม่สำเร็จ","off"); }
   }

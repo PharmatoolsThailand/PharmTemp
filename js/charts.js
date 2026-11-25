@@ -2,7 +2,14 @@
    mainChart: อุณหภูมิ 24 ชม. ล่าสุด พล็อตตาม "เวลาจริง" (มีช่องว่างเมื่อขาดการเชื่อมต่อ)
    monthChart: สรุปรายวันทั้งเดือน (แท่งต่ำ–สูงต่อวัน + เส้นค่าเฉลี่ย) */
 
-const GAP_MS = 40 * 60 * 1000;        // ห่างเกินนี้ = ขาดช่วง -> ไม่ลากเส้นเชื่อม
+const GAP_MS = 40 * 60 * 1000;        // ห่างเกินนี้ = ขาดช่วง -> ไม่ลากเส้นเชื่อม (สำหรับรอบ 30 นาที)
+// ช่องว่างที่ถือว่า "ขาดข้อมูล" ต้องยืดตามรอบบันทึกของเครื่อง — ถ้าตั้งรอบ 60 นาที แถวห่างกัน 60 นาทีเป็นปกติ
+// (ไม่งั้นกราฟขาดเป็นจุด ๆ และแท็บการเชื่อมต่อขึ้นว่าขาดการเชื่อมต่อทุกชั่วโมง)
+// (typeof check: หน้า preview_fullmonth.html ไม่ได้โหลด store.js)
+function gapMs(d){
+  const c = (typeof devCfg === "function") ? devCfg(d) : null, m = c ? +c.intv_min : 0;
+  return Math.max(GAP_MS, m > 0 ? m * 1.5 * 60000 : 0);
+}
 
 // แกน Y ปรับตามข้อมูล แต่ครอบช่วง 2–8°C เสมอ
 function yRange(values){
@@ -12,22 +19,39 @@ function yRange(values){
 }
 function gridStep(lo, hi){ const span = hi - lo; return Math.max(1, Math.ceil(span / 6)); }
 
-function seriesPath(pts, key, x, y){
-  let p = "", prev = null;
+function seriesPath(pts, key, x, y, gap){
+  let p = "", prev = null; gap = gap || GAP_MS;
   pts.forEach(r => { const v = r[key]; if(v == null){ prev = null; return; }
-    const cmd = (prev == null || r.ts - prev > GAP_MS) ? "M" : "L";
+    const cmd = (prev == null || r.ts - prev > gap) ? "M" : "L";
     p += cmd + x(r.ts).toFixed(1) + " " + y(v).toFixed(1) + " "; prev = r.ts; });
   return p;
 }
 function lastOf(pts, key){ for(let i = pts.length-1; i >= 0; i--) if(pts[i][key] != null) return pts[i]; return null; }
 
+// จุดของกราฟ 24 ชม. = readings ที่บันทึกในชีต + "ค่าปัจจุบัน" (สัญญาณล่าสุดจากเครื่อง ~ทุก 1 นาที)
+// ต่อท้าย -> ปลายเส้นตรงกับตัวเลขบนการ์ดหน้าหลักเสมอ ไม่ต้องรอแถวถัดไปของชีต (10–30 นาที)
+function chartPts(d){
+  const t1 = Date.now(), t0 = t1 - DAY_MS;
+  const pts = (d.day || []).filter(r => r.ts >= t0 - 60000 && r.ts <= t1 + 60000);
+  const lv = d.live;
+  if(lv && lv.t && (lv.s1 != null || lv.s2 != null)){
+    const lastTs = pts.length ? pts[pts.length-1].ts : 0;
+    if(lv.t > lastTs + 60000 && lv.t >= t0 && lv.t <= t1 + 60000){
+      const avg = (lv.s1 != null && lv.s2 != null) ? (lv.s1 + lv.s2) / 2 : (lv.s1 != null ? lv.s1 : lv.s2);
+      pts.push({ ts: lv.t, s1: lv.s1, s2: lv.s2, avg, live: true });
+    }
+  }
+  return pts;
+}
+
 function mainChart(d){
   const { w, h, ml, mr, mt, mb, pw, ph, fs, sw } = CHART;
   const t1 = Date.now(), t0 = t1 - DAY_MS;
-  const pts = (d.day || []).filter(r => r.ts >= t0 - 60000 && r.ts <= t1 + 60000);
-  if(!pts.length)
+  const pts = chartPts(d);
+  if(!pts.length)                    // ยังโหลดไม่เสร็จ ≠ ไม่มีข้อมูล
     return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '"><text x="' + (w/2) + '" y="' + (h/2) +
-      '" text-anchor="middle" font-size="' + (fs*1.3) + '" fill="var(--muted)">ยังไม่มีข้อมูลในช่วง 24 ชม. ที่ผ่านมา</text></svg>';
+      '" text-anchor="middle" font-size="' + (fs*1.3) + '" fill="var(--muted)">' +
+      (d.id && d.day == null ? 'กำลังโหลดข้อมูล 24 ชม. …' : 'ยังไม่มีข้อมูลในช่วง 24 ชม. ที่ผ่านมา') + '</text></svg>';
   const vals = []; pts.forEach(r => vals.push(r.s1, r.s2, r.avg));
   const { lo, hi } = yRange(vals), step = gridStep(lo, hi);       // แกน Y ปรับตามข้อมูล (ไม่ล็อก)
   const x = ts => ml + pw * (ts - t0) / DAY_MS, y = v => mt + ph * (1 - (v - lo) / (hi - lo));
@@ -41,10 +65,11 @@ function mainChart(d){
     if(k>0 && k<nt) xl += '<line x1="' + xx + '" y1="' + mt + '" x2="' + xx + '" y2="' + (h-mb) + '" stroke="var(--line)" stroke-opacity=".55"/>';
     xl += '<text x="' + xx + '" y="' + (h-fs*0.7) + '" text-anchor="' + (k===0?'start':k===nt?'end':'middle') + '" font-size="' + fs + '" fill="var(--muted)">' + t + '</text>'; });
   const end = (key,c) => { const r = lastOf(pts,key); return r ? '<circle cx="' + x(r.ts).toFixed(1) + '" cy="' + y(r[key]).toFixed(1) + '" r="' + (2.4*sw) + '" fill="' + c + '"/>' : ""; };
+  const gap = gapMs(d);
   return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="กราฟอุณหภูมิ 24 ชม.">' + grid + yl + xl + limit +
-    '<path d="' + seriesPath(pts,"s2",x,y) + '" fill="none" stroke="var(--c-s2)" stroke-width="' + (1.3*sw) + '"/>' +
-    '<path d="' + seriesPath(pts,"avg",x,y) + '" fill="none" stroke="var(--c-avg)" stroke-width="' + (1.1*sw) + '" stroke-dasharray="4 3"/>' +
-    '<path d="' + seriesPath(pts,"s1",x,y) + '" fill="none" stroke="var(--accent)" stroke-width="' + (1.5*sw) + '"/>' +
+    '<path d="' + seriesPath(pts,"s2",x,y,gap) + '" fill="none" stroke="var(--c-s2)" stroke-width="' + (1.3*sw) + '"/>' +
+    '<path d="' + seriesPath(pts,"avg",x,y,gap) + '" fill="none" stroke="var(--c-avg)" stroke-width="' + (1.1*sw) + '" stroke-dasharray="4 3"/>' +
+    '<path d="' + seriesPath(pts,"s1",x,y,gap) + '" fill="none" stroke="var(--accent)" stroke-width="' + (1.5*sw) + '"/>' +
     end("s2","var(--c-s2)") + end("avg","var(--c-avg)") + end("s1","var(--accent)") +
     '<g class="hoverlay" style="display:none"><line class="hvl" y1="' + mt + '" y2="' + (h-mb) + '" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/><circle class="hd2" r="3.1" fill="var(--c-s2)"/><circle class="hda" r="3.1" fill="var(--c-avg)"/><circle class="hd1" r="3.1" fill="var(--accent)"/></g>' +
     '<rect class="hit" x="' + ml + '" y="' + mt + '" width="' + pw + '" height="' + ph + '" fill="transparent" style="cursor:crosshair"/></svg>';
@@ -57,7 +82,7 @@ function wireChart(d){
   const tip = document.getElementById('ctip'); if(!tip) return;
   const { w, ml, mr, pw, mt, ph } = CHART;
   const t1 = Date.now(), t0 = t1 - DAY_MS;
-  const pts = (d.day || []).filter(r => r.ts >= t0 - 60000 && r.ts <= t1 + 60000); if(!pts.length) return;
+  const pts = chartPts(d); if(!pts.length) return;
   const vals = []; pts.forEach(r => vals.push(r.s1, r.s2, r.avg));
   const { lo, hi } = yRange(vals);
   const xOf = ts => ml + pw * (ts - t0) / DAY_MS, yOf = v => mt + ph * (1 - (v - lo) / (hi - lo));
@@ -69,7 +94,7 @@ function wireChart(d){
     const put = (c,v) => { if(v==null){ c.style.display="none"; } else { c.style.display=""; c.setAttribute("cx",X); c.setAttribute("cy",yOf(v)); } };
     put(hd1,best.s1); put(hd2,best.s2); put(hda,best.avg);
     const dt = new Date(best.ts);
-    let html = '<div class="tt">' + pad(dt.getHours()) + ':' + pad(dt.getMinutes()) + ' น. · ' + dt.getDate() + ' ' + THM[dt.getMonth()] + '</div>';
+    let html = '<div class="tt">' + pad(dt.getHours()) + ':' + pad(dt.getMinutes()) + ' น. · ' + dt.getDate() + ' ' + THM[dt.getMonth()] + (best.live ? ' · ค่าปัจจุบัน' : '') + '</div>';
     if(best.s1 != null) html += '<div class="tr"><i style="background:var(--accent)"></i>S1<b>' + f1(best.s1) + '°</b></div>';
     if(best.s2 != null) html += '<div class="tr"><i style="background:var(--c-s2)"></i>S2<b>' + f1(best.s2) + '°</b></div>';
     if(best.avg != null) html += '<div class="tr"><i style="background:var(--c-avg)"></i>เฉลี่ย<b>' + f1(best.avg) + '°</b></div>';

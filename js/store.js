@@ -39,14 +39,26 @@ function last(d){
   if(d.day && d.day.length){ const r = d.day[d.day.length-1]; return { s1: r.s1, s2: r.s2 }; }
   return null;
 }
-// สถานะเทียบเกณฑ์จากค่าปัจจุบัน
+// ค่าตั้งที่เครื่องรายงานล่าสุด (ชีต Devices) — null = เครื่องยังไม่เคยรายงาน (เฟิร์มแวร์รุ่นเก่า)
+function devCfg(d){ return (d && d.id && typeof PTDEV !== "undefined" && PTDEV[d.id]) || null; }
+function devRange(d){ const c = devCfg(d);
+  return (c && c.lo !== "" && c.hi !== "" && c.lo != null && c.hi != null) ? { lo: +c.lo, hi: +c.hi } : { lo: LO, hi: HI }; }
+
+// สถานะของตู้ — ตัดสินจาก "ค่าเฉลี่ย" ของ 2 หัววัด (อยู่ในตู้เดียวกัน) เทียบช่วงที่เครื่องใช้อยู่
+//   alarm (แดง)  = เครื่องยืนยันแล้ว: หลุดต่อเนื่องครบเวลาที่ตั้ง หรือเย็นจัดจนเสี่ยงแข็งตัว
+//   wait  (ส้ม)  = ค่าเฉลี่ยหลุดอยู่ แต่ยังไม่ครบเวลาเตือน (ส่วนใหญ่กลับเข้าช่วงเองใน ~10 นาที)
+// เครื่องรุ่นเก่าที่ยังไม่รายงานระดับการเตือน -> หลุดเมื่อไหร่ถือว่าเตือน (แบบเดิม)
 function stat(d){
   const l = last(d); if(!l) return { txt: "ยังไม่มีข้อมูล", alarm: false, nodata: true };
   const vals = [l.s1, l.s2].filter(v => v != null);
   if(!vals.length) return { txt: "ยังไม่มีข้อมูล", alarm: false, nodata: true };
-  const hi = Math.max(...vals), lo = Math.min(...vals);
-  if(hi > HI) return { txt: "สูงกว่าปกติ", alarm: true };
-  if(lo < LO) return { txt: "ต่ำกว่าปกติ", alarm: true };
+  const avg = vals.reduce((a,b) => a + b, 0) / vals.length, r = devRange(d);
+  const out = avg < r.lo || avg > r.hi, dir = avg > r.hi ? "สูงกว่าปกติ" : "ต่ำกว่าปกติ";
+  const lv = d.live, fresh = lv && lv.t && (Date.now() - lv.t) < ONLINE_MS;
+  if(!devCfg(d)) return out ? { txt: dir, alarm: true } : { txt: "ปกติ", alarm: false };
+  const level = fresh ? (+lv.a || 0) : (out ? 1 : 0);
+  if(level >= 2) return { txt: out ? dir : "แจ้งเตือนอยู่", alarm: true };
+  if(out) return { txt: dir + " · รอยืนยัน", alarm: false, wait: true };
   return { txt: "ปกติ", alarm: false };
 }
 // ต่ำสุด/สูงสุดใน 24 ชม. จาก day (คืน null เมื่อไม่มี)

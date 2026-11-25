@@ -11,8 +11,8 @@ function connInfo(d){
   const v = d.id ? PTLIVE[d.id] : null;
   const seen = !!v, online = !!(v && (Date.now()-v.t < ONLINE_MS));
   const lastSeenMin = v ? Math.max(0, Math.round((Date.now()-v.t)/60000)) : null;
-  const day = d.day || [], gaps = [];
-  for(let i=1;i<day.length;i++){ const dt = day[i].ts - day[i-1].ts; if(dt > GAP_MS) gaps.push({ down: day[i-1].ts, up: day[i].ts, mins: Math.round(dt/60000) }); }
+  const day = d.day || [], gaps = [], gap = gapMs(d);
+  for(let i=1;i<day.length;i++){ const dt = day[i].ts - day[i-1].ts; if(dt > gap) gaps.push({ down: day[i-1].ts, up: day[i].ts, mins: Math.round(dt/60000) }); }
   if(!online && v) gaps.push({ down: v.t, up: null, mins: lastSeenMin });
   gaps.reverse();
   return { online, seen, lastSeenMin, hasDevice: !!d.id, events: gaps.slice(0,10) };
@@ -28,8 +28,9 @@ function fridgeCard(gi, d, fi, dtm){
   const s1 = l ? l.s1 : null, s2 = l ? l.s2 : null;
   return '<div class="frow' + (s.alarm?' alarm':'') + (off?' off':'') + '" data-g="' + gi + '" data-f="' + fi + '">' +
     '<div class="fcard"><div class="stripe"></div>' +
-    '<div class="nm"><div class="n1"><b>' + esc(d.name) + '</b><span class="pill' + (s.alarm?' alarm':'') + '">' + (s.alarm?'🔔 ':'') + s.txt + '</span>' +
-      (off?'<span class="opill">○ ออฟไลน์</span>':'') + '<small class="dev">' + (d.id?('เครื่อง '+esc(d.id)):'⚠ ยังไม่จับคู่เครื่องวัด') + '</small></div></div>' +
+    '<div class="nm"><div class="n1"><b>' + esc(d.name) + '</b><span class="pill' + (s.alarm?' alarm':s.wait?' wait':'') + '">' + (s.alarm?'🔔 ':'') + s.txt + '</span>' +
+      (off?'<span class="opill">○ ออฟไลน์</span>':'') +
+      (typeof ntfMuted === "function" && ntfMuted(d) ? '<span class="opill" title="ปิดการแจ้งเตือน LINE ของตู้นี้อยู่">🔕 ปิด LINE</span>' : '') + '<small class="dev">' + (d.id?('เครื่อง '+esc(d.id)):'⚠ ยังไม่จับคู่เครื่องวัด') + '</small></div></div>' +
     '<table class="mini"><tr><th colspan="3" class="grp dtm">' + dtm + '</th><th colspan="2" class="grp">ช่วง 24 ชม. ที่ผ่านมา</th></tr>' +
     '<tr class="lb"><th>S1</th><th>S2</th><th>เฉลี่ย</th><th>ต่ำสุด</th><th>สูงสุด</th></tr>' +
     '<tr class="vl">' +
@@ -44,6 +45,7 @@ function fridgeCard(gi, d, fi, dtm){
 }
 
 function render(){
+  if(typeof ntfBanner === "function") ntfBanner();      // กระดิ่ง + แถบ "ปิดการแจ้งเตือน LINE อยู่"
   const root = document.getElementById("groups"); if(!root) return;
   if(!groups.length) buildGroups();
   uIdx = Math.min(uIdx, Math.max(0, groups.length-1));
@@ -61,7 +63,7 @@ function render(){
     return '<div class="ftile' + (s.alarm?' alarm':'') + (off?' off':'') + '" data-f="' + fi + '" style="' + tpos(p,G) + '">' +
       '<div class="ft-h">' + FRIDGE_SVG + '<div><b>' + esc(d.name) + '</b><small>' + (d.id?('เครื่อง '+esc(d.id)):'⚠ ยังไม่จับคู่') + '</small></div></div>' +
       '<div class="ft-b"><span class="temp" style="color:' + cv(avg) + '">' + f1(avg) + '°</span><span class="ft-ss"><span class="sv" style="color:' + cv(l?l.s1:null) + '">S1 ' + f1(l?l.s1:null) + '°</span><span class="sv" style="color:' + cv(l?l.s2:null) + '">S2 ' + f1(l?l.s2:null) + '°</span></span></div>' +
-      '<span class="ft-st' + (off?' off':s.alarm?' alarm':'') + '">' + (off?'○ ออฟไลน์':((s.alarm?'🔔 ':'')+s.txt)) + '</span></div>'; }).join("");
+      '<span class="ft-st' + (off?' off':s.alarm?' alarm':s.wait?' wait':'') + '">' + (off?'○ ออฟไลน์':((s.alarm?'🔔 ':'')+s.txt)) + '</span></div>'; }).join("");
   let gok = 0, gal = 0, goff = 0;
   const cards = g.fridges.map((d,fi) => { stat(d).alarm ? gal++ : gok++; if(!connInfo(d).online) goff++; return fridgeCard(uIdx, d, fi, dtm); }).join("");
   const rowCtl = editMap ? '<div class="maptools"><span class="rowspan"><span class="rsl">สูงห้อง</span><button class="navb" id="rowdec" type="button" ' + (G.rows<=clusterRows?'disabled':'') + '>−</button><span class="rowlbl">' + G.rows + ' แถว</span><button class="navb" id="rowinc" type="button" ' + (G.rows>=6?'disabled':'') + '>+</button></span><button class="btn pri" id="medit" type="button">✓ เสร็จจัดผัง</button></div>' : '';
