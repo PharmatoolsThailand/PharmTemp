@@ -1,43 +1,49 @@
 /* report.js — รายงานประจำเดือนจากข้อมูลจริง
-   จับ readings ทั้งเดือนลงช่องเวลา 48 ช่อง (ทุก 30 นาที) ต่อวัน -> ค่าเฉลี่ยในช่อง (ว่าง = "–")
+   ตาราง 48 ช่อง (ทุก 30 นาที) ต่อวัน = ค่าที่วัด "ตรงเวลารอบ" (:00 / :30) ตัวเดียวกับในชีต (ว่าง = "–")
    + ส่งออก Excel / พิมพ์ PDF A4 */
 
 const TIMES48 = (function(){ const a = []; for(let i=0;i<48;i++) a.push(pad(Math.floor(i/2)) + ":" + (i%2?"30":"00")); return a; })();
 
-// จับ readings ของเดือน (Y,M) ลงช่อง 30 นาที -> ค่าเฉลี่ยของแต่ละช่อง (S1/S2/เฉลี่ย)
-// ใช้ร่วมกันทั้ง "ตาราง" และ "กราฟรายเดือน" -> ตัวเลขบนกราฟกับในตารางตรงกันเสมอ
-// คืน { [day*48+slot]: {ts: เวลาต้นช่อง (:00/:30), s1, s2, avg} }
-function monthSlots(d, Y, M){
+// ทุก reading ของเดือน (Y,M) เรียงตามเวลา — รอบปกติ + วัดซ้ำ + ที่กดวัดเอง
+function monthReadings(d, Y, M){
   const ym = Y + pad(M+1);
   const rows = (d.month && d.month.ym === ym) ? d.month.rows : [];
-  const bins = {};
-  rows.forEach(r => { if(r.ts == null) return;
-    const x = new Date(r.ts); if(x.getFullYear() !== Y || x.getMonth() !== M) return;
-    const k = x.getDate() * 48 + Math.floor((x.getHours()*60 + x.getMinutes()) / 30);
-    const b = bins[k] || (bins[k] = { s1:[0,0], s2:[0,0], avg:[0,0] });
-    ["s1","s2","avg"].forEach(f => { if(r[f] != null){ b[f][0] += r[f]; b[f][1]++; } }); });
-  const mean = a => a[1] ? a[0] / a[1] : null, out = {};
-  Object.keys(bins).forEach(k => { const day = Math.floor(k / 48), s = k % 48, b = bins[k];
-    out[k] = { ts: new Date(Y, M, day, Math.floor(s/2), (s%2) * 30).getTime(),
-               s1: mean(b.s1), s2: mean(b.s2), avg: mean(b.avg) }; });
+  return rows.filter(r => { if(r.ts == null) return false; const x = new Date(r.ts); return x.getFullYear() === Y && x.getMonth() === M; })
+             .sort((a, b) => a.ts - b.ts);
+}
+
+// ช่องตาราง = ค่าที่วัดตรงเวลารอบ (:00 / :30) ไม่ใช่ค่าเฉลี่ยของทั้งครึ่งชั่วโมง
+// (เดิมเฉลี่ยทุกแถวในช่อง: 18:00 = 1.1 กับวัดซ้ำ 18:10 = 4.5 ออกมา 2.8 "ปกติ" -> ค่านอกช่วงหายจากรายงาน)
+// ค่าวัดซ้ำ (:10 / :20 / :40 / :50) และค่าที่กดวัดเอง ไม่มีช่องในตาราง -> อยู่ในกราฟ + นับในสรุปต่ำสุด/สูงสุด/วันที่หลุด
+// คืน { [day*48+slot]: {ts, s1, s2, avg} }
+function monthSlots(d, Y, M){
+  const out = {};
+  monthReadings(d, Y, M).forEach(r => {
+    const x = new Date(r.ts), mi = x.getHours() * 60 + x.getMinutes();
+    if(mi % 30) return;                                         // ไม่ใช่เวลารอบ
+    const k = x.getDate() * 48 + mi / 30, c = out[k];
+    if(c && !(c.avg == null && r.avg != null)) return;          // ซ้ำเวลาเดียวกัน -> ใช้แถวแรกที่มีค่า
+    out[k] = { ts: r.ts, s1: r.s1 != null ? r.s1 : null, s2: r.s2 != null ? r.s2 : null, avg: r.avg != null ? r.avg : null };
+  });
   return out;
 }
 
-// รวม readings ของเดือน (Y,M) เป็นตาราง [{day, av:[48] (null ได้), note}]
+// รวม readings ของเดือน (Y,M) เป็นตาราง [{day, av:[48] (null ได้), all:[ทุกค่าของวัน], note}]
 function buildMonthData(d, Y, M){
   const days = new Date(Y, M+1, 0).getDate(), ym = Y + pad(M+1);
-  const sl = monthSlots(d, Y, M);
+  const sl = monthSlots(d, Y, M), dayAll = {};
+  monthReadings(d, Y, M).forEach(r => { if(r.avg == null) return; const dd = new Date(r.ts).getDate(); (dayAll[dd] = dayAll[dd] || []).push(r.avg); });
   const md = [];
   for(let day = 1; day <= days; day++){
     const key = "pt_nx_" + d.id + "_" + ym + "_" + day, notes = getNotes(key);
     const av = []; for(let s = 0; s < 48; s++){ const c = sl[day*48 + s]; av.push(c ? c.avg : null); }
-    md.push({ day, av, note: noteStr(notes), notes, key });
+    md.push({ day, av, all: dayAll[day] || [], note: noteStr(notes), notes, key });
   }
   return { days, ym, md };
 }
 
 function exportXls(d, g, Y, M, md){
-  let h = '<meta charset="utf-8"><table border="1"><tr><td colspan="' + (TIMES48.length+2) + '">PharmTemp · ' + d.name + ' (' + (d.id||'-') + ') · ' + g.unit + ' · ' + MONTHS[M] + ' ' + (Y+543) + ' · ช่วงมาตรฐาน 2-8°C (ค่าเฉลี่ยทุก 30 นาที)</td></tr>';
+  let h = '<meta charset="utf-8"><table border="1"><tr><td colspan="' + (TIMES48.length+2) + '">PharmTemp · ' + d.name + ' (' + (d.id||'-') + ') · ' + g.unit + ' · ' + MONTHS[M] + ' ' + (Y+543) + ' · ช่วงมาตรฐาน 2-8°C (ค่าเฉลี่ย 2 หัววัด ณ เวลารอบวัด)</td></tr>';
   h += '<tr><th>วันที่</th>' + TIMES48.map(t => '<th>' + t + '</th>').join("") + '<th>หมายเหตุ</th></tr>';
   md.forEach(r => { h += '<tr><td>' + r.day + '</td>' + r.av.map(v => v == null
       ? '<td></td>' : '<td' + (!inR(v) ? ' style="color:red"' : '') + '>' + v.toFixed(1) + '</td>').join("")
@@ -111,10 +117,10 @@ function monthPanelSvg(pts, t0, t1, lo, hi, gap){
     pathOf('s2','#1899b0',1.1) + pathOf('avg','#e58a2a',1,'4 3') + pathOf('s1','#2d6cdf',1.5) + '</svg>';
 }
 // panels + legend (ใช้ได้ทั้งพิมพ์กระดาษ และโชว์ในแท็บรายงานบนหน้าจอ)
-// พล็อต "จุดละ 30 นาที" เท่ากับช่องในตาราง (ไม่พล็อตทุก reading — เส้นไม่เบียด อ่านง่าย)
+// พล็อตทุกค่าที่วัด (รอบ 30 นาที + วัดซ้ำทุก 10 นาทีตอนหลุดช่วง) — จุดของรอบคือตัวเลขในตาราง
+// และเห็นว่าวัดซ้ำแล้วกลับเข้าช่วงเมื่อไร (แถวนอกรอบมีแค่ตอนหลุดช่วง เส้นไม่เบียด)
 function monthGraphPanels(d, Y, M){
-  const sl = monthSlots(d, Y, M);
-  const rows = Object.keys(sl).map(k => sl[k]).sort((a,b) => a.ts - b.ts);
+  const rows = monthReadings(d, Y, M);
   const dim = new Date(Y, M+1, 0).getDate(), PANELS = 4, per = Math.ceil(dim/PANELS);
   const ranges = []; for(let i=0;i<PANELS;i++){ const a = i*per+1, b = Math.min((i+1)*per, dim); if(a <= dim) ranges.push([a,b]); }
   const vals = []; rows.forEach(r => vals.push(r.s1, r.s2, r.avg));   // แกน Y เดียวกันทุกแถว (เทียบกันได้)

@@ -104,12 +104,13 @@ function wireChart(d){
   svg.addEventListener("touchmove", e => { if(e.touches[0]) show(e.touches[0].clientX); }, { passive: true });
 }
 
-// ---- กราฟสรุปรายเดือน: md = [{day, av:[48] (อาจมี null)}] ----
+// ---- กราฟสรุปรายเดือน: md = [{day, av:[48] (อาจมี null), all:[ทุกค่าของวัน]}] ----
+// ต่ำสุด–สูงสุดของวันใช้ "ทุกค่าที่วัด" (รวมวัดซ้ำ) ไม่ใช่แค่ค่าตรงเวลารอบ
 function monthChart(md){
   const m = window.innerWidth <= 640;
   const w = m?480:1180, h = m?230:172, ml = 28, mr = m?18:30, mt = 12, mb = 22;
   const pw = w-ml-mr, ph = h-mt-mb, fs = m?12:10, n = md.length;
-  const allv = []; md.forEach(r => r.av.forEach(v => { if(v != null) allv.push(v); }));
+  const allv = []; md.forEach(r => (r.all || r.av).forEach(v => { if(v != null) allv.push(v); }));
   const { lo, hi } = yRange(allv), step = gridStep(lo, hi);
   const X = i => ml + (n>1 ? pw*i/(n-1) : pw/2), Y = v => mt + ph*(1-(v-lo)/(hi-lo));
   const band = '<rect x="' + ml + '" y="' + Y(HI).toFixed(1) + '" width="' + pw + '" height="' + (Y(LO)-Y(HI)).toFixed(1) + '" fill="var(--ok-soft)"/>';
@@ -119,7 +120,7 @@ function monthChart(md){
   const lim = v => (v<lo||v>hi) ? "" : '<line x1="' + ml + '" y1="' + Y(v) + '" x2="' + (w-mr) + '" y2="' + Y(v) + '" stroke="var(--danger)" stroke-width="1.1" stroke-dasharray="6 4"/><text x="' + (w-mr+3) + '" y="' + (Y(v)+fs*0.36).toFixed(1) + '" font-size="' + fs + '" font-weight="700" fill="var(--danger)">' + v + '°</text>';
   const bw = Math.max(2.4, Math.min(m?7:9, pw/Math.max(1,n)*0.52));
   let bars = "", dots = "", avgp = "", started = false;
-  md.forEach((r,i) => { const vv = r.av.filter(v => v != null); if(!vv.length) return;
+  md.forEach((r,i) => { const vv = (r.all || r.av).filter(v => v != null); if(!vv.length) return;
     const mn = Math.min(...vv), mx = Math.max(...vv), av = vv.reduce((a,b)=>a+b,0)/vv.length;
     const oos = mn < LO || mx > HI, xx = X(i).toFixed(1);
     bars += '<line x1="' + xx + '" y1="' + Y(mx).toFixed(1) + '" x2="' + xx + '" y2="' + Y(mn).toFixed(1) + '" stroke="' + (oos?'var(--danger)':'var(--accent)') + '" stroke-width="' + bw.toFixed(1) + '" stroke-linecap="round" opacity="' + (oos?'.92':'.5') + '"/>';

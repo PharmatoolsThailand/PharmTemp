@@ -94,9 +94,10 @@ async function openDetail(g, d){
       : '<div class="rloading">กำลังโหลดรายงาน ' + MONTHS[M] + ' ' + (Y+543) + ' …</div>';
     const built = buildMonthData(d, Y, M), md = built.md, days = built.days;
     // นับเฉพาะ "วันที่มีข้อมูลจริง" — วันที่ยังไม่มีข้อมูลไม่นับว่าอยู่ในเกณฑ์
+    // นับจาก "ทุกค่าที่วัด" (รวมวัดซ้ำ) — ค่าต่ำสุด/สูงสุดจริงต้องไม่หายเพราะไม่ตรงช่องตาราง
     let mMin = Infinity, mMax = -Infinity, daysOos = 0, daysData = 0;
     md.forEach(r => { let bad = false, has = false;
-      r.av.forEach(v => { if(v == null) return; has = true; if(v < mMin) mMin = v; if(v > mMax) mMax = v; if(!inR(v)) bad = true; });
+      r.all.forEach(v => { if(v == null) return; has = true; if(v < mMin) mMin = v; if(v > mMax) mMax = v; if(!inR(v)) bad = true; });
       if(has) daysData++; if(bad) daysOos++; });
     const daysOk = daysData - daysOos, hasM = isFinite(mMin);
     const colg = '<colgroup><col class="cdate">' + TIMES48.map(() => '<col>').join("") + '</colgroup>';
@@ -165,8 +166,8 @@ async function openDetail(g, d){
           '<div class="ms"><span>ต่ำสุดของเดือน</span><b style="color:' + cv(hasM?mMin:null) + '">' + f1(hasM?mMin:null) + '<i>°C</i></b></div>' +
           '<div class="ms"><span>สูงสุดของเดือน</span><b style="color:' + cv(hasM?mMax:null) + '">' + f1(hasM?mMax:null) + '<i>°C</i></b></div>' +
         '</div>' +
-        '<div class="paper"><div class="mgtitle">กราฟอุณหภูมิทั้งเดือน · ' + MONTHS[M] + ' ' + (Y+543) + ' (จุดละ 30 นาที ตรงกับตาราง)</div>' + monthGraphPanels(d, Y, M) + '</div>' +
-        '<h4 class="subh">ตารางรายละเอียดรายวัน · ค่าเฉลี่ยทุก 30 นาที</h4>' +
+        '<div class="paper"><div class="mgtitle">กราฟอุณหภูมิทั้งเดือน · ' + MONTHS[M] + ' ' + (Y+543) + ' (ทุกค่าที่วัด รวมการวัดซ้ำ)</div>' + monthGraphPanels(d, Y, M) + '</div>' +
+        '<h4 class="subh">ตารางรายละเอียดรายวัน · ค่าที่วัดตรงเวลารอบ (เฉลี่ย 2 หัววัด)</h4>' +
         '<div class="tblwrap" id="rtbl"><table class="rtable">' + colg + '<thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
         '<div class="dfoot"><b>หมายเหตุ:</b> ตัวเลข<span class="oos-v">สีแดง</span> = นอกช่วง 2–8 °C · ช่องว่าง (–) = ไม่มีข้อมูลในช่วงนั้น · <b>คลิกค่าอุณหภูมิ</b> เพื่อพิมพ์หมายเหตุของเวลานั้น — ตัวเลขที่มีขีดใต้ = มีหมายเหตุ · หมายเหตุจะแสดงในไฟล์ <b>PDF/Excel</b>' +
           '<div class="sign">ผู้ตรวจสอบ (เภสัชกร) ..............................................</div></div>'
