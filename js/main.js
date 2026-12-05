@@ -4,8 +4,8 @@
 document.getElementById("settings").onclick = openSettings;
 document.getElementById("setclose").onclick = closeSettings;
 document.getElementById("setcancel").onclick = closeSettings;
-document.getElementById("setsave").onclick = applySettings;
-document.getElementById("setreset").onclick = () => { for(let i=0;i<60;i++) localStorage.removeItem("pt_map2_g"+i); try{ PTSYNC.push("layout"); }catch(e){} render(); closeSettings(); };
+document.getElementById("setsave").onclick = () => { if(!needKey()) applySettings(); };   // ค่าตั้งใช้ร่วมกัน -> ต้องมีรหัสสั่งงาน
+document.getElementById("setreset").onclick = () => { if(needKey()) return; for(let i=0;i<60;i++) localStorage.removeItem("pt_map2_g"+i); try{ PTSYNC.push("layout"); }catch(e){} render(); closeSettings(); };
 
 // ปุ่ม 🔔 การแจ้งเตือน LINE (+ แถบแจ้ง "ปิดอยู่" บนหน้าหลัก กดแล้วเปิดตั้งค่าเหมือนกัน)
 document.getElementById("ntfbtn").onclick = openNotify;
@@ -43,7 +43,9 @@ async function tickLive(){
   if(!_ntfDeep) ntfDeepLink();                    // ลิงก์จาก LINE ที่ยังเปิดไม่ได้ (ค่าตั้งเพิ่งมา)
   if(DETAIL) refreshDetail();                     // วาดใหม่ด้วยค่าสด (ไม่ดึงเพิ่ม)
   if(openDevCfg.refresh) openDevCfg.refresh();    // ป๊อปอัปตั้งค่าเครื่องเปิดอยู่ -> ตัวอย่างตามค่าสด
-  if(Date.now() - DAYS_TRY > DAYS_EVERY_MS - 30000) loadDays();   // ลองล่าสุด (สำเร็จหรือพลาด) นับรอบเดียวกัน -> ล่มไม่ยิงถี่
+  // 24 ชม.: ดึงทันทีเมื่อชีตบอกว่ามีแถวใหม่ (ค่าที่เครื่องส่งตามมาหลังเน็ตกลับขึ้นกราฟภายใน ~2 นาที) · ไม่งั้นทุก ~10 นาที
+  // (ลองล่าสุด สำเร็จหรือพลาด นับรอบเดียวกัน -> ล่มไม่ยิงถี่)
+  if((ptCan("days") && daysStale()) || Date.now() - DAYS_TRY > DAYS_EVERY_MS - 30000) loadDays();
 }
 setInterval(tickLive, TICK_MS);
 document.addEventListener("visibilitychange", () => { if(!document.hidden && Date.now() - _lastTick > 60000) tickLive(); });

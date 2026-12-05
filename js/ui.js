@@ -98,11 +98,16 @@ function render(){
 const npop = document.getElementById("npop"), ntext = document.getElementById("ntext"),
       nttl = document.getElementById("nttl"), nsub = document.getElementById("nsub"), ndel = document.getElementById("ndel");
 let nCtx = null;
-function openNote(ctx){ nCtx = ctx; nttl.textContent = "หมายเหตุ " + ctx.time.replace(":",".") + " น."; nsub.textContent = ctx.sub;
-  ntext.value = ctx.notes[ctx.time] || ""; ndel.style.display = ctx.notes[ctx.time] ? "" : "none";
-  npop.classList.add("show"); setTimeout(() => { ntext.focus(); ntext.select(); }, 30); }
+// หมายเหตุอยู่ในรายงานที่ใช้ร่วมกัน -> เขียน/ลบได้เฉพาะเบราว์เซอร์ที่ใส่รหัสสั่งงานแล้ว (ไม่มีรหัส = อ่านอย่างเดียว)
+const NOTE_PH = ntext.placeholder, nsaveBtn = document.getElementById("nsave");
+function openNote(ctx){ nCtx = ctx; const can = ptCanEdit();
+  nttl.textContent = "หมายเหตุ " + ctx.time.replace(":",".") + " น.";
+  nsub.textContent = ctx.sub + (can ? "" : " · 🔒 ใส่รหัสสั่งงานใน ⚙ ตั้งค่าระบบ ก่อนจึงจะเขียนได้");
+  ntext.value = ctx.notes[ctx.time] || ""; ntext.disabled = !can; ntext.placeholder = can ? NOTE_PH : "ยังไม่มีหมายเหตุ";
+  ndel.style.display = (can && ctx.notes[ctx.time]) ? "" : "none"; nsaveBtn.style.display = can ? "" : "none";
+  npop.classList.add("show"); if(can) setTimeout(() => { ntext.focus(); ntext.select(); }, 30); }
 function closeNote(){ npop.classList.remove("show"); nCtx = null; }
-function applyNote(txt){ if(!nCtx) return; const { key, time, cell, box, notes } = nCtx; const t = (txt||"").trim();
+function applyNote(txt){ if(!nCtx || !ptCanEdit()) return; const { key, time, cell, box, notes } = nCtx; const t = (txt||"").trim();
   if(t) notes[time] = t; else delete notes[time]; saveNotes(key, notes);
   if(box) box.innerHTML = noteHtml(notes); cell.classList.toggle("noted", !!notes[time]); closeNote(); }
 document.getElementById("nsave").onclick = () => applyNote(ntext.value);
@@ -112,10 +117,12 @@ ntext.addEventListener("keydown", e => { if(e.key === "Enter" && (e.ctrlKey||e.m
 
 // ---- กล่องยืนยันการลบ ----
 let cfCb = null;
-function confirmDialog(title, msg, onYes, yesLabel){
+// kind: "danger" (ค่าเริ่มต้น — ลบ) · "pri" (ยืนยันงานที่ไม่ได้ลบอะไร เช่น อัปเดตเฟิร์มแวร์)
+function confirmDialog(title, msg, onYes, yesLabel, kind){
   document.getElementById("cfttl").textContent = title;
   document.getElementById("cfmsg").textContent = msg || "";
-  document.getElementById("cfyes").textContent = yesLabel || "ลบ";
+  const y = document.getElementById("cfyes");
+  y.textContent = yesLabel || "ลบ"; y.className = "btn " + (kind || "danger");
   cfCb = onYes; document.getElementById("cfpop").classList.add("show");
 }
 function cfClose(){ document.getElementById("cfpop").classList.remove("show"); cfCb = null; }

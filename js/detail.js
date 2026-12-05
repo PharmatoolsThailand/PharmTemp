@@ -7,11 +7,11 @@ function clog(msg, err){ const el = document.getElementById("cmdmsg"); if(!el) r
   el.textContent = (err ? "⚠ " : "✓ ") + msg; el.className = "cmdmsg show" + (err ? " err" : "");
   clearTimeout(clog._t); clog._t = setTimeout(() => { el.className = "cmdmsg"; }, err ? 12000 : 7000); }
 // ส่งคำสั่งแล้ว "อ่านคำตอบ" — เดิมยิงแบบ no-cors แล้วขึ้น "ส่งแล้ว" เสมอ แม้ถูกปฏิเสธ (รหัสสั่งงานผิด / Apps Script ขัดข้อง)
-async function sendCmd(d, cmd){
+async function sendCmd(d, cmd){                    // -> true เมื่อชีตรับคำสั่งแล้ว
   const label = { MEASURE:"วัดอุณหภูมิทันที", RESTART:"เริ่มการทำงานเครื่องใหม่" }[cmd] || cmd;
-  if(!PT_exec()){ clog('(ยังไม่ผูก URL) ส่งคำสั่ง “' + label + '” ไม่ได้', true); return; }
-  try{ await API.cmd(d.id, cmd); clog('ส่งคำสั่ง “' + label + '” แล้ว — เครื่องจะทำงานภายใน ~5 นาที'); }
-  catch(e){ clog('ส่งคำสั่ง “' + label + '” ไม่สำเร็จ — ' + (e.message === "DENIED" ? 'รหัสสั่งงาน (CMD_KEY) ไม่ถูกต้อง' : 'ลองใหม่อีกครั้ง (' + e.message + ')'), true); }
+  if(!PT_exec()){ clog('(ยังไม่ผูก URL) ส่งคำสั่ง “' + label + '” ไม่ได้', true); return false; }
+  try{ await API.cmd(d.id, cmd); clog('ส่งคำสั่ง “' + label + '” แล้ว — เครื่องจะทำงานภายใน ~5 นาที'); return true; }
+  catch(e){ clog('ส่งคำสั่ง “' + label + '” ไม่สำเร็จ — ' + (AUTH_ERR[e.message] || 'ลองใหม่อีกครั้ง (' + e.message + ')'), true); return false; }
 }
 function wireCtrl(d){
   const btns = document.querySelectorAll('#sheet .cbtn'); if(!btns.length) return;
@@ -113,26 +113,17 @@ async function openDetail(g, d){
     const upd = updTs ? (pad(new Date(updTs).getHours()) + ":" + pad(new Date(updTs).getMinutes())) : "–";
 
     const ci = connInfo(d);
-    const connLog = ci.events.length
-      ? ci.events.map(e => '<div class="cl"><span class="cl-dot' + (e.up?'':' live') + '"></span><span class="cl-t">' + (e.up ? (dtLbl(e.down) + ' – ' + hmLbl(e.up)) : ('ตั้งแต่ ' + dtLbl(e.down) + ' · ยังขาดอยู่')) + '</span><b class="cl-d">' + fmtDur(e.mins) + '</b></div>').join("")
-      : '<div class="cl none">ไม่พบช่วงขาดการเชื่อมต่อในข้อมูล 24 ชม. ล่าสุด ✓</div>';
-    const connState = !ci.hasDevice ? 'ตู้นี้ยังไม่ได้จับคู่เครื่องวัด'
-      : !ci.seen ? 'ยังไม่พบสัญญาณจากเครื่อง <b>' + esc(d.id) + '</b>'
-      : ci.online ? ('ส่งข้อมูลล่าสุดเมื่อ <b>' + fmtDur(ci.lastSeenMin) + '</b>ที่แล้ว')
-      : ('⚠ ขาดการเชื่อมต่อมาแล้ว <b>' + fmtDur(ci.lastSeenMin) + '</b> — ค่าช่วงนี้จะถูกส่งย้อนหลังเมื่อเครื่องกลับมาออนไลน์');
-    const connSec = '<div class="dsec"><div class="chart-head"><h3>📶 การเชื่อมต่อ</h3>' + connBadge(d) + '</div>' +
-      '<div class="connbar ' + (ci.online?'on':'off') + '">' + connState + '</div>' +
-      '<div class="connlog"><div class="cl-h">ช่วงขาดการเชื่อมต่อ (จาก 24 ชม. ล่าสุด)</div>' + connLog + '</div>' +
-      (d.id ? '<div class="dclabel dcgap">📟 ข้อมูลเครื่อง</div>' + devHealthHtml(d) : '') + '</div>';
+    const connSec = connSection(d, ci);            // connlog.js
     const ctrlSec = d.id
       ? '<div class="dsec"><div class="chart-head"><h3>⚡ ควบคุมเครื่องวัด</h3>' + connBadge(d) + '</div>' +
+          (ptCanEdit() ? '' : '<p class="cnote warn">🔒 ใส่รหัสสั่งงานใน ⚙ ตั้งค่าระบบ ก่อนจึงจะสั่งเครื่องได้</p>') +
           (ci.online ? '' : '<p class="cnote warn">⚠ เครื่องออฟไลน์ — คำสั่งจะทำงานเมื่อเครื่องกลับมาออนไลน์</p>') +
           '<div class="dclabel">ค่าที่เครื่องใช้อยู่ตอนนี้</div>' + devCfgSummary(d) +
           '<div class="cgrid c3">' +
             '<button class="cbtn" data-cmd="CONFIG"><span class="ci">⚙️</span><span><b>ตั้งค่าเครื่อง</b><em>ช่วงอุณหภูมิ · รอบเวลา · การแจ้งเตือน · ปรับเทียบ</em></span></button>' +
             '<button class="cbtn" data-cmd="MEASURE"><span class="ci">🌡️</span><span><b>วัดอุณหภูมิทันที</b><em>อ่านค่าและส่งเข้าชีตเดี๋ยวนี้</em></span></button>' +
             '<button class="cbtn" data-cmd="RESTART"><span class="ci">🔄</span><span><b>เริ่มการทำงานเครื่องใหม่</b><em>ใช้เมื่อเครื่องค้าง · ค่าที่บันทึกไว้ไม่หาย</em></span></button>' +
-          '</div><div class="cmdmsg" id="cmdmsg"></div></div>'
+          '</div>' + otaBlock(d) + '<div class="cmdmsg" id="cmdmsg"></div></div>'
       : '<div class="dsec"><div class="chart-head"><h3>⚡ ควบคุมเครื่องวัด</h3></div><p class="cnote warn">⚠ ตู้นี้ยังไม่ได้จับคู่กับเครื่องวัด — ไปที่ <b>ตั้งค่า</b> เพื่อจับคู่ก่อน</p></div>';
 
     sheet.innerHTML =
@@ -183,7 +174,9 @@ async function openDetail(g, d){
       sheet.querySelectorAll(".dtab").forEach(x => x.classList.toggle("on", x === b));
       sheet.querySelectorAll(".dpane").forEach(p => { p.hidden = (p.dataset.pane !== b.dataset.t); });
       if(overlay) overlay.scrollTop = 0; });
-    document.getElementById("pv").onclick = () => { mo--; draw(); };
+    const pv = document.getElementById("pv"), oldest = (mo <= -PT_KEEP_MONTHS);
+    pv.disabled = oldest; if(oldest) pv.title = "ชีตเก็บข้อมูลย้อนหลัง " + PT_KEEP_MONTHS + " เดือน";
+    pv.onclick = () => { if(mo > -PT_KEEP_MONTHS){ mo--; draw(); } };
     const nx = document.getElementById("nx"); nx.disabled = (mo >= 0); nx.onclick = () => { if(mo < 0){ mo++; draw(); } };
     document.getElementById("exl").onclick = () => { if(mReady) exportXls(d, g, Y, M, md); };
     document.getElementById("epdf").onclick = () => { if(mReady) exportPdf(d, g, Y, M, md); };

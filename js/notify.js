@@ -150,7 +150,7 @@ function openNotify(){
       PTNOTIFY = r.notify || out; saveLiveCache(); close(); render_main();
     }catch(err){
       busy = false; render();
-      const m = { DENIED: "รหัสสั่งงาน (CMD_KEY) ไม่ถูกต้อง — ตั้งได้ใน ⚙ ตั้งค่าระบบ",
+      const m = { DENIED: AUTH_ERR.DENIED, NO_CMD_KEY: AUTH_ERR.NO_CMD_KEY,
                   BAD_ACTION: "Apps Script ยังเป็นรุ่นเก่า — ต้อง deploy ใหม่ก่อน" }[err.message];
       const msg = pop.querySelector("#ntmsg"); msg.className = "dcmsg err";
       msg.textContent = m || "บันทึกไม่สำเร็จ (" + err.message + ") — ลองใหม่อีกครั้ง";

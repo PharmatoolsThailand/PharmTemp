@@ -22,6 +22,15 @@ const dcGuards = c => [c.frz ? '≤ ' + c.frzc.toFixed(1) : '', c.hot ? '≥ ' +
 // ---- ข้อมูลเครื่อง (สุขภาพ) จากชีต Devices — ใช้ทั้งในป๊อปอัปตั้งค่าและแท็บการเชื่อมต่อ ----
 const DC_RESET = { POWERON: "ไฟเข้าใหม่ (ไฟดับ/ถอดปลั๊ก)", BROWNOUT: "ไฟตกชั่วขณะ", SW: "สั่งเริ่มใหม่", EXT: "กดปุ่มรีเซ็ต",
                    PANIC: "โปรแกรมขัดข้อง", INT_WDT: "เครื่องค้าง", TASK_WDT: "เครื่องค้าง", WDT: "เครื่องค้าง" };
+// สุขภาพจากสัญญาณล่าสุดของเครื่อง (heartbeat ทุก 5 นาที · เฟิร์มแวร์ 2026.12 ขึ้นไป — รุ่นเก่าไม่มีแถวเหล่านี้)
+function liveHealthRows(d, row){
+  const lv = (d.id && PTLIVE[d.id]) || {}, has = k => lv[k] != null && lv[k] !== "";
+  return (has("q") ? row("ค่าที่รอส่งในเครื่อง", (+lv.q ? '<span class="dcw">' + (+lv.q) + ' แถว</span>' : 'ไม่มี · ส่งครบ') +
+             (+lv.qd ? ' · <span class="dcbad">หายเพราะที่เก็บเต็ม ' + (+lv.qd) + ' แถว</span>' : '')) : '') +
+    (has("ck") ? row("นาฬิกาในเครื่อง", lv.ck === "1" || lv.ck === 1 ? 'ตรงเวลาแล้ว' : '<span class="dcw">ยังไม่รู้เวลา (รอเน็ต) · ค่าที่วัดเก็บไว้เติมย้อนหลัง</span>') : '') +
+    (has("ne") && +lv.ne ? row("ประวัติการเชื่อมต่อรอส่ง", (+lv.ne) + ' รายการ') : '') +
+    (has("hm") ? row("หน่วยความจำว่าง", (+lv.hp) + ' KB · ก้อนใหญ่สุด ' + (+lv.hm) + ' KB' + (+lv.hm < 30 ? ' <span class="dcw">(เหลือน้อย)</span>' : '')) : '');
+}
 function devHealthHtml(d){
   const c = devCfg(d); if(!c) return '<div class="dcsum none">ยังไม่ได้รับข้อมูลจากเครื่อง</div>';
   const v = (x, f) => (x === "" || x == null) ? "–" : f(x);
@@ -37,6 +46,7 @@ function devHealthHtml(d){
     row("แบตเตอรี่", batt) +
     row("รีบูตครั้งล่าสุดเพราะ", rr ? (DC_RESET[rr] || esc(rr)) : "–") +
     row("เปิดเครื่องมาแล้ว", v(c.uptime_min, x => fmtDur(+x))) +
+    liveHealthRows(d, row) +
     row("ค่าดิบก่อนปรับเทียบ", 'S1 ' + v(c.raw1, x => (+x).toFixed(2)) + ' · S2 ' + v(c.raw2, x => (+x).toFixed(2)) + ' °C') +
     row("เขตเวลา", v(c.tz, x => 'GMT+' + x)) +
     '<div class="dcr sm"><span>เครื่องรายงานล่าสุด</span><b>' + (upd ? pad(upd.getHours()) + ':' + pad(upd.getMinutes()) + ' น. ' + upd.getDate() + ' ' + THM[upd.getMonth()] : '–') + '</b></div></div>';
@@ -193,7 +203,7 @@ function openDevCfg(d){
       close(); if(typeof DETAIL !== "undefined" && DETAIL && DETAIL.d === d) DETAIL.redraw();
     }catch(err){
       busy = false; render();
-      const m = { DENIED: "รหัสสั่งงาน (CMD_KEY) ไม่ถูกต้อง — ตั้งได้ใน ⚙ ตั้งค่าระบบ",
+      const m = { DENIED: AUTH_ERR.DENIED, NO_CMD_KEY: AUTH_ERR.NO_CMD_KEY,
                   BAD_CMD: "Apps Script ยังเป็นรุ่นเก่า — ต้อง deploy ใหม่ก่อนจึงจะตั้งค่าแบบนี้ได้",
                   BAD_INTERVAL: "รอบเวลาไม่ถูกต้อง", BAD_RANGE: "ช่วงอุณหภูมิไม่ถูกต้อง", BAD_CAL: "ค่าปรับเทียบไม่ถูกต้อง",
                   BAD_FREEZE: "จุดเตือนเย็นจัดไม่ถูกต้อง", BAD_HEAT: "จุดเตือนร้อนจัดไม่ถูกต้อง" }[err.message];

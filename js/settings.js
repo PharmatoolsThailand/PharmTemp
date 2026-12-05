@@ -31,11 +31,15 @@ function renderSettings(){
     '<td class="fact"><button class="ub" data-fdel="' + i + '" type="button" title="ลบตู้นี้" aria-label="ลบ">' + trash + '</button></td></tr>').join("")
     : '<tr><td colspan="4" class="femp">ยังไม่มีตู้เย็น — กด “เพิ่มตู้เย็น” ด้านล่าง</td></tr>';
   document.getElementById("setbody").innerHTML =
+    '<p class="cnote warn" id="setlock"' + (ptCanEdit() ? ' style="display:none"' : '') + '>🔒 เบราว์เซอร์นี้ยังไม่ได้ใส่<b>รหัสสั่งงาน</b> — ดูได้ แต่บันทึกค่าตั้ง · ปรับผัง · เขียนหมายเหตุ · สั่งเครื่องไม่ได้</p>' +
     '<div class="setsec"><h3>เชื่อมต่อ Google Sheet</h3>' +
-      '<p class="secdesc">วาง URL <b>/exec</b> ของ Apps Script — ผัง · ตั้งค่า · หมายเหตุ เก็บบนชีต ใช้ร่วมกันทุกเครื่อง</p>' +
-      '<input class="si" id="setexec" value="' + esc(ptStr("pt_exec")||PT_DEFAULT_EXEC) + '" placeholder="https://script.google.com/macros/s/.../exec">' +
-      '<input class="si" id="setkey" style="margin-top:8px" value="' + esc(ptStr("pt_cmdkey")) + '" placeholder="CMD_KEY (ใส่เฉพาะถ้าตั้งไว้ — เว้นว่างได้)">' +
+      '<p class="secdesc">วาง URL <b>/exec</b> ของ Apps Script — ผัง · ตั้งค่า · หมายเหตุ เก็บบนชีต ใช้ร่วมกันทุกเครื่อง · <b>รหัสสั่งงาน</b> ได้จากผู้ดูแล (Apps Script › setupTriggers)</p>' +
+      '<input class="si" id="setexec" value="' + esc(PT_exec()) + '" placeholder="https://script.google.com/macros/s/.../exec">' +
+      '<input class="si" id="setkey" style="margin-top:8px" value="' + esc(ptKey()) + '" placeholder="รหัสสั่งงาน (CMD_KEY) — ต้องมีจึงจะแก้ค่าตั้ง · หมายเหตุ · สั่งเครื่องได้" autocomplete="off">' +
       '<div class="settestrow"><button class="btn ghost" id="settest" type="button">🔌 ทดสอบ & ซิงก์</button><span id="settestr" class="secdesc"></span></div></div>' +
+    '<div class="setsec"><h3>อัปเดตเฟิร์มแวร์เครื่องวัด</h3>' +
+      '<p class="secdesc">ทำจาก <b>update.html บนโน้ตบุ๊กที่เก็บเฟิร์มแวร์</b> (ส่งผ่าน WiFi วงเดียวกับเครื่อง หรือสาย USB) — เฟิร์มแวร์ไม่อยู่บนเว็บนี้ · ค่าตั้ง, WiFi และค่าที่ค้างส่งอยู่ครบ</p>' +
+      otaAllHtml() + '</div>' +
     '<div class="setsec"><h3>ห้องยา / จุดติดตั้ง</h3><p class="secdesc">แต่ละจุดจะแสดงเป็นแท็บบนหน้าหลัก</p>' + uhtml +
       '<button class="uadd" id="uadd" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>เพิ่มจุด</button></div>' +
     '<div class="setsec"><h3>ตู้เย็น · การจัดกลุ่ม · การจับคู่เครื่องวัด</h3>' +
@@ -49,17 +53,22 @@ function renderSettings(){
       '<button class="btn ghost" id="editlayout" type="button">✎ ปรับตำแหน่งในแผนผัง</button></div></div>';
   const body = document.getElementById("setbody");
   { const ex = document.getElementById("setexec"); if(ex) ex.oninput = () => { try{ localStorage.setItem("pt_exec", ex.value.trim()); }catch(e){} };
-    const kk = document.getElementById("setkey"); if(kk) kk.oninput = () => { try{ localStorage.setItem("pt_cmdkey", kk.value.trim()); }catch(e){} };
+    const kk = document.getElementById("setkey"); if(kk) kk.oninput = () => { try{ localStorage.setItem("pt_cmdkey", kk.value.trim()); }catch(e){} setLockNote(); };
     const tb = document.getElementById("settest"), tr = document.getElementById("settestr");
     if(tb) tb.onclick = async () => { if(ex) try{ localStorage.setItem("pt_exec", ex.value.trim()); }catch(e){} if(kk) try{ localStorage.setItem("pt_cmdkey", kk.value.trim()); }catch(e){}
       tr.textContent = "กำลังเชื่อม…"; tr.style.color = "var(--muted)";
-      try{ await PTSYNC.test(); tr.textContent = "✓ เชื่อมต่อสำเร็จ — กำลังซิงก์"; tr.style.color = "var(--ok)"; PTSYNC.hydrate(); }
+      try{ await PTSYNC.test();
+        const a = await API.auth(ptKey()).catch(() => null);          // null = Apps Script รุ่นเก่า (ตรวจรหัสไม่ได้)
+        const bad = a === "DENIED" || a === "NO_CMD_KEY";
+        tr.textContent = "✓ เชื่อมต่อสำเร็จ" + (a === "" ? " · รหัสสั่งงานถูกต้อง" : a === "DENIED" ? (ptKey() ? " · ✗ รหัสสั่งงานไม่ถูกต้อง" : " · ยังไม่ได้ใส่รหัสสั่งงาน")
+          : a === "NO_CMD_KEY" ? " · ชีตยังไม่ได้ตั้งรหัสสั่งงาน (รัน setupTriggers)" : "") + " — กำลังซิงก์";
+        tr.style.color = bad ? "var(--warn)" : "var(--ok)"; PTSYNC.hydrate(); }
       catch(e){ tr.textContent = "✗ เชื่อมไม่สำเร็จ — ตรวจ URL อีกครั้ง"; tr.style.color = "var(--danger)"; }; }; }
   body.querySelectorAll(".unm,.usb").forEach(el => el.oninput = () => { S.units[+el.dataset.i][el.dataset.k] = el.value; });
   body.querySelectorAll(".fnm").forEach(el => el.oninput = () => { S.fr[+el.dataset.i].name = el.value; });
   body.querySelectorAll(".fdv").forEach(el => el.onchange = () => { S.fr[+el.dataset.i].dev = el.value; });
   body.querySelectorAll(".fu").forEach(el => el.onchange = () => { S.fr[+el.dataset.i].u = +el.value; });
-  document.getElementById("editlayout").onclick = () => { applySettings(); editMap = true; view = "plan"; try{ localStorage.setItem("pt_view","plan"); }catch(e){} try{ PTSYNC.push("layout"); }catch(e){} render(); };
+  document.getElementById("editlayout").onclick = () => { if(needKey()) return; applySettings(); editMap = true; view = "plan"; try{ localStorage.setItem("pt_view","plan"); }catch(e){} try{ PTSYNC.push("layout"); }catch(e){} render(); };
   body.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { const di = +b.dataset.del; if(S.units.length <= 1) return;
     confirmDialog('ลบจุด “' + (S.units[di].name||'จุดนี้') + '” ?', "ตู้ที่อยู่ในจุดนี้จะถูกย้ายไปจุดแรก", () => {
       S.units.splice(di,1); S.fr.forEach(f => { if(f.u === di) f.u = 0; else if(f.u > di) f.u--; }); renderSettings(); }); });
@@ -69,6 +78,13 @@ function renderSettings(){
   document.getElementById("fadd").onclick = () => { S.fr.push({ uid: "U" + Date.now().toString(36) + Math.floor(Math.random()*90), name:"", dev:"", u: Math.min(uIdx, S.units.length-1) }); renderSettings(); };
   body.scrollTop = _sc;
 }
+// ไม่มีรหัสสั่งงาน = แก้ค่าตั้งที่ใช้ร่วมกันไม่ได้ -> โชว์แถบล็อก + ชี้ไปช่องรหัส (คืน true = หยุด)
+function setLockNote(){ const el = document.getElementById("setlock"); if(el) el.style.display = ptCanEdit() ? "none" : ""; }
+function needKey(){ if(ptCanEdit()) return false;
+  const el = document.getElementById("setlock"), k = document.getElementById("setkey"), b = document.getElementById("setbody");
+  if(el){ el.style.display = ""; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+  if(b) b.scrollTop = 0; if(k) k.focus();
+  return true; }
 function applySettings(){
   const keep = []; S.units.forEach((u,i) => { if((u.name||"").trim()) keep.push(i); });
   if(!keep.length){ UNITS = [{ name:"ทั่วไป", sub:"" }]; S.fr.forEach(f => f.u = 0); }

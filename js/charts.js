@@ -66,7 +66,17 @@ function mainChart(d){
     xl += '<text x="' + xx + '" y="' + (h-fs*0.7) + '" text-anchor="' + (k===0?'start':k===nt?'end':'middle') + '" font-size="' + fs + '" fill="var(--muted)">' + t + '</text>'; });
   const end = (key,c) => { const r = lastOf(pts,key); return r ? '<circle cx="' + x(r.ts).toFixed(1) + '" cy="' + y(r[key]).toFixed(1) + '" r="' + (2.4*sw) + '" fill="' + c + '"/>' : ""; };
   const gap = gapMs(d);
-  return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="กราฟอุณหภูมิ 24 ชม.">' + grid + yl + xl + limit +
+  // เครื่องขาดการติดต่อ: ค่าสุดท้าย -> ตอนนี้ = "รอเครื่องส่ง" (ค่าที่วัดช่วงนี้อยู่ในเครื่อง ไม่ใช่หาย) — แรเงาให้เห็นว่ารออยู่
+  let pend = "";
+  const ci = d.id ? connInfo(d) : null;
+  if(ci && ci.seen && !ci.online){
+    const x0 = x(Math.max(pts[pts.length-1].ts, t0)), x1 = ml + pw;
+    if(x1 - x0 > 2) pend = '<defs><pattern id="pendh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="7" fill="var(--muted)" opacity=".22"/></pattern></defs>' +
+      '<rect x="' + x0.toFixed(1) + '" y="' + mt + '" width="' + (x1 - x0).toFixed(1) + '" height="' + ph + '" fill="url(#pendh)"/>' +
+      // ป้ายอยู่ขอบบนชิดขวา -> ช่วงสั้นแค่ไหนก็อ่านได้ ไม่ทับเส้นกราฟ
+      '<text x="' + x1.toFixed(1) + '" y="' + (mt - 2) + '" text-anchor="end" font-size="' + (fs * 0.9).toFixed(1) + '" font-weight="600" fill="var(--muted)">รอข้อมูลจากเครื่อง ▾</text>';
+  }
+  return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="กราฟอุณหภูมิ 24 ชม.">' + grid + yl + xl + limit + pend +
     '<path d="' + seriesPath(pts,"s2",x,y,gap) + '" fill="none" stroke="var(--c-s2)" stroke-width="' + (1.3*sw) + '"/>' +
     '<path d="' + seriesPath(pts,"avg",x,y,gap) + '" fill="none" stroke="var(--c-avg)" stroke-width="' + (1.1*sw) + '" stroke-dasharray="4 3"/>' +
     '<path d="' + seriesPath(pts,"s1",x,y,gap) + '" fill="none" stroke="var(--accent)" stroke-width="' + (1.5*sw) + '"/>' +

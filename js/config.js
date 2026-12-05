@@ -14,9 +14,14 @@ const FRIDGE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" 
 
 // ปลายทาง Google Sheet (ฝังไว้ให้เชื่อมได้ทันที — เปลี่ยนได้ใน ⚙ ตั้งค่า)
 // หมายเหตุ: บน host สาธารณะ URL นี้เห็นได้ใน source — ตั้ง CMD_KEY ใน Script Properties กันคนแปลกหน้าสั่งเครื่อง
-const PT_DEFAULT_EXEC = "https://script.google.com/macros/s/AKfycby5KdtbJpuQnwW7Ptznuwqe37MS6RJF3iO3g_FMaybmAvdeZa_oqxgvA77lE5VvGAR-xA/exec";
-const PT_SCHEMA = 1;                  // เลขรุ่นโครงสร้าง bundle ที่เก็บบนชีต
-const ONLINE_MS = 20 * 60 * 1000;     // เห็นสัญญาณภายใน 20 นาที = ออนไลน์ (เครื่องรายงานตัวทุก 5 นาที -> พลาด 3 ครั้งติดถึงขึ้นออฟไลน์ ตรงกับเกณฑ์แจ้ง LINE)
+const PT_DEFAULT_EXEC = "https://script.google.com/macros/s/AKfycbxr73cxWZH2z12IKc0COLq6vCeFHa9NLVB5_m0UfuQOQtwQpVcOzj0WDG6bTNblterx/exec";
+// ชีตเดิมก่อนย้าย (5 ธ.ค. 2569) — เบราว์เซอร์ที่เคยบันทึก URL นี้ไว้ใน ⚙ ย้ายไปชีตใหม่เอง
+const PT_OLD_EXEC = ["https://script.google.com/macros/s/AKfycby5KdtbJpuQnwW7Ptznuwqe37MS6RJF3iO3g_FMaybmAvdeZa_oqxgvA77lE5VvGAR-xA/exec"];
+// รหัสสั่งงานฝังไว้ตามที่ผู้ดูแลเลือก (5 ธ.ค. 2569) — ใครเปิด source หน้านี้ได้ก็เห็น; เปลี่ยนรหัส = แก้ทั้งที่นี่และ CMD_KEY ใน Script Properties
+const PT_DEFAULT_CMDKEY = "cfdhy2cxtkr4";
+const PT_SCHEMA = 1;                 // เลขรุ่นโครงสร้าง bundle ที่เก็บบนชีต
+const PT_KEEP_MONTHS = 12;            // ต้องตรงกับ KEEP_MONTHS ใน Apps Script — ชีตลบแท็บเดือนที่เก่ากว่านี้ทุกวันที่ 1
+const ONLINE_MS = 20 * 60 * 1000;     // เห็นสัญญาณภายใน 20 นาที = ออนไลน์ (เครื่องรายงานตัวทุก 5 นาที -> พลาด 3 ครั้งติดขึ้นออฟไลน์ · LINE เตือนขาดการติดต่อที่ 30 นาที)
 
 // ---- กราฟ 24 ชม. (ขนาดปรับตามจอ) ----
 const CHART = { w:1180, h:150, ml:28, mr:34, mt:12, mb:20, fs:8, sw:1 };
