@@ -71,8 +71,11 @@ const PTLAN = (() => {
     const bin = Uint8Array.from(atob(FW.app), c => c.charCodeAt(0));
     return new Promise((res, rej) => {
       const x = new XMLHttpRequest();
-      x.open("POST", devUrl(d) + "?ver=" + encodeURIComponent(FW.ver) + "&size=" + bin.length + "&sig=" + FW.appSig);
+      x.open("POST", devUrl(d));                 // metadata rides in headers: the device's raw-upload path ignores URL query args
       x.setRequestHeader("Content-Type", "text/plain");
+      x.setRequestHeader("x-ota-ver", FW.ver);
+      x.setRequestHeader("x-ota-size", bin.length);
+      x.setRequestHeader("x-ota-sig", FW.appSig);
       x.upload.onprogress = e => { if (e.lengthComputable) onPct(Math.round(e.loaded * 100 / e.total)); };
       x.onload = () => { const t = String(x.responseText || "");
         if (x.status === 200 && t.indexOf("OK ") === 0) res(); else { const k = t.replace(/^FAIL /, "").trim(); rej(new Error(FAIL[k] || t || ("HTTP " + x.status))); } };

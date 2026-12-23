@@ -35,8 +35,8 @@ function saveCfg(){ try{
 // ---- สรุปค่าของตู้จากข้อมูลจริง ----
 // ค่าปัจจุบัน (ล่าสุด): จาก live ถ้ามี, ไม่งั้นจุดท้ายของ day · คืน null เมื่อยังไม่มีข้อมูล
 function last(d){
-  if(d.live && (d.live.s1 != null || d.live.s2 != null)) return { s1: d.live.s1, s2: d.live.s2 };
-  if(d.day && d.day.length){ const r = d.day[d.day.length-1]; return { s1: r.s1, s2: r.s2 }; }
+  if(d.live && (d.live.s1 != null || d.live.s2 != null)) return { s1: d.live.s1, s2: d.live.s2, t: d.live.t || null };
+  if(d.day && d.day.length){ const r = d.day[d.day.length-1]; return { s1: r.s1, s2: r.s2, t: r.ts || null }; }
   return null;
 }
 // ค่าตั้งที่เครื่องรายงานล่าสุด (ชีต Devices) — null = เครื่องยังไม่เคยรายงาน (เฟิร์มแวร์รุ่นเก่า)

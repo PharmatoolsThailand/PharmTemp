@@ -22,10 +22,12 @@ function connBadge(d, sm){ const c = connInfo(d), cl = sm ? " sm" : "";
   if(!c.seen)      return '<span class="connpill off' + cl + '">○ ไม่พบสัญญาณ</span>';
   return '<span class="connpill ' + (c.online?'on':'off') + cl + '">' + (c.online?'● ออนไลน์':'○ ออฟไลน์') + '</span>'; }
 
-function fridgeCard(gi, d, fi, dtm){
+function fridgeCard(gi, d, fi){
   const s = stat(d), l = last(d), avg = pairAvg(l), off = !connInfo(d).online;
   const { mn, mx } = dayMinMax(d);
   const s1 = l ? l.s1 : null, s2 = l ? l.s2 : null;
+  // เวลาของ "ค่าที่วัดจริง" ของตู้นี้ ไม่ใช่เวลาปัจจุบัน -> เครื่องที่ดับไปแล้วจะเห็นเวลาเก่า ไม่ลวงว่าเป็นค่าสด
+  const dtm = (l && l.t) ? fmtDT(new Date(l.t)) : "—";
   return '<div class="frow' + (s.alarm?' alarm':'') + (off?' off':'') + '" data-g="' + gi + '" data-f="' + fi + '">' +
     '<div class="fcard"><div class="stripe"></div>' +
     '<div class="nm"><div class="n1"><b>' + esc(d.name) + '</b><span class="pill' + (s.alarm?' alarm':s.wait?' wait':'') + '">' + (s.alarm?'🔔 ':'') + s.txt + '</span>' +
@@ -49,7 +51,6 @@ function render(){
   const root = document.getElementById("groups"); if(!root) return;
   if(!groups.length) buildGroups();
   uIdx = Math.min(uIdx, Math.max(0, groups.length-1));
-  const dtm = fmtDT(new Date());
   const g = groups[uIdx] || { unit:"", sub:"", fridges:[] };
   const lay = getLayout(uIdx), G = planGrid(g.fridges.length);
   const trial = g.fridges.map((d,fi) => lay[fi] || autoPos(fi, G));
@@ -65,7 +66,7 @@ function render(){
       '<div class="ft-b"><span class="temp" style="color:' + cv(avg) + '">' + f1(avg) + '°</span><span class="ft-ss"><span class="sv" style="color:' + cv(l?l.s1:null) + '">S1 ' + f1(l?l.s1:null) + '°</span><span class="sv" style="color:' + cv(l?l.s2:null) + '">S2 ' + f1(l?l.s2:null) + '°</span></span></div>' +
       '<span class="ft-st' + (off?' off':s.alarm?' alarm':s.wait?' wait':'') + '">' + (off?'○ ออฟไลน์':((s.alarm?'🔔 ':'')+s.txt)) + '</span></div>'; }).join("");
   let gok = 0, gal = 0, goff = 0;
-  const cards = g.fridges.map((d,fi) => { stat(d).alarm ? gal++ : gok++; if(!connInfo(d).online) goff++; return fridgeCard(uIdx, d, fi, dtm); }).join("");
+  const cards = g.fridges.map((d,fi) => { stat(d).alarm ? gal++ : gok++; if(!connInfo(d).online) goff++; return fridgeCard(uIdx, d, fi); }).join("");
   const rowCtl = editMap ? '<div class="maptools"><span class="rowspan"><span class="rsl">สูงห้อง</span><button class="navb" id="rowdec" type="button" ' + (G.rows<=clusterRows?'disabled':'') + '>−</button><span class="rowlbl">' + G.rows + ' แถว</span><button class="navb" id="rowinc" type="button" ' + (G.rows>=6?'disabled':'') + '>+</button></span><button class="btn pri" id="medit" type="button">✓ เสร็จจัดผัง</button></div>' : '';
   const planSec = '<div class="usec">' + rowCtl +
     '<div class="planwrap"><div class="plan' + (editMap?' edit':'') + '">' +
