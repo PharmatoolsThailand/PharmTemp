@@ -2,7 +2,7 @@
    อ่านสถานะจากข้อมูลเดิมของ dashboard (connInfo/stat/last) ไม่ดึงซ้ำ · เก็บฟีด+สถานะก่อนหน้าใน localStorage
    afScan() ถูกเรียกจาก applyLive() ทุกครั้งที่ได้ค่าสด -> เทียบการเปลี่ยนสถานะ -> ขึ้น bubble + เด้งเตือน */
 
-const AF = { feed: [], prev: {}, booted: false, armAt: 0, _loaded: false };
+const AF = { feed: [], prev: {}, booted: false, armAt: 0, _loaded: false, loading: false };
 const AF_MAX = 300;
 const AF_LS = { feed: "pt_af_feed", prev: "pt_af_prev" };
 
@@ -91,6 +91,49 @@ function afPush(items){ const now = Date.now();
   if(AF.feed.length > AF_MAX) AF.feed = AF.feed.slice(-AF_MAX);
   afSaveFeed(); }
 
+// ---- โหมด "ข้อความจริงจาก server" (Apps Script รุ่นที่เก็บ log แจ้งเตือน) ----
+//   ข้อความเต็ม (ต่อเนื่อง X นาที · ช่วงเวลา) ถูกสร้างฝั่ง server เท่านั้น — ส่งมาพร้อม state (setState -> afIngest)
+//   ให้ตรงกับไลน์เป๊ะ · รุ่นเก่า (ไม่มี caps 'alerts') -> afScan ประกอบข้อความเองแบบเดิม
+function afServerMode(){ return typeof ptCan === "function" && ptCan("alerts"); }
+function afLeadEmoji(h){ const m = (h || "").match(/^(\S+)(?:\s|$)/); const t = m ? m[1] : "";
+  return /[\u0E00-\u0E7Fa-zA-Z0-9]/.test(t) ? "" : t; }       // ตัวแรกเป็นไทย/อังกฤษ/ตัวเลข = ไม่ใช่อีโมจิ
+function afParseText(text, ts){
+  let lines = String(text || "").replace(/\r/g, "").split("\n");
+  const cut = lines.findIndex(l => l.trim() === "ดูรายละเอียดเพิ่มเติม");   // ตัดท้าย "ดูรายละเอียด + ลิงก์" (อยู่ในเว็บแล้ว)
+  if(cut >= 0) lines = lines.slice(0, cut);
+  while(lines.length){ const t = lines[lines.length-1].trim();
+    if(t === "" || /^https?:\/\//.test(t) || /▸\s*https?:\/\//.test(t)) lines.pop(); else break; }  // ตัดบรรทัดลิงก์ท้าย
+  const head = (lines.shift() || "").trim();
+  const body = lines.join("\n").replace(/^\n+/, "").replace(/\n+$/, "");
+  let type = "alarm", kind = "oor";
+  if(/^✅/.test(head) || /^📶/.test(head)){ type = "recover"; kind = null; }
+  else if(/^📴/.test(head)){ type = "offline"; kind = null; }
+  else if(/^🔔|^🔕/.test(head)){ type = "info"; kind = "info"; }
+  else if(/🧊/.test(head)) kind = "cold";
+  else if(/🔥/.test(head)) kind = "hot";
+  else kind = "oor";
+  const icon = afLeadEmoji(head) || (kind === "hot" ? "🔥" : kind === "cold" ? "🧊" : type === "offline" ? "📴" : type === "recover" ? "✅" : "⚠️");
+  return { icon, type, kind, head, body, ts };
+}
+function afParseServer(list){
+  return (list || []).map((a,i) => { const ts = +a.ts || Date.now(); const e = afParseText(a.text, ts); e.id = "s" + ts + "_" + i; return e; })
+                     .filter(e => e.head);
+}
+// state ส่ง alerts มาทุกรอบ -> เอาเข้าแชท (แหล่งจริงเดียว · ไม่ยิงคำขอเพิ่ม)
+function afIngest(list){
+  if(!afServerMode() || !Array.isArray(list)) return;
+  AF.feed = afParseServer(list); afSaveFeed();
+  if(typeof view !== "undefined" && view === "alerts" && typeof render === "function") render();
+}
+// เข้าหน้าแชท: โชว์ตัวโหลดกลางจอ + ดึงค่าสด(รวม log แจ้งเตือน)ทันที
+function afRefreshNow(){
+  AF.loading = true;
+  try{ if(typeof view !== "undefined" && view === "alerts" && typeof render === "function") render(); }catch(e){}
+  const done = () => { AF.loading = false; try{ if(typeof view !== "undefined" && view === "alerts" && typeof render === "function") render(); }catch(e){} };
+  try{ if(typeof tickLive === "function"){ const p = tickLive(); if(p && p.finally) p.finally(done); else done(); } else done(); }
+  catch(e){ done(); }
+}
+
 function afDiff(curr){ const ev = [];
   Object.keys(curr).forEach(code => { const c = curr[code], p = AF.prev[code], pk = p ? p.key : "ok";
     let ch = c.key !== pk; if(!ch && c.key === "alarm" && p && p.kind !== c.kind) ch = true; if(!ch) return;
@@ -101,19 +144,25 @@ function afDiff(curr){ const ev = [];
 function afScan(){
   if(typeof FRIDGES === "undefined") return;
   afLoad();
-  const curr = afStatusAll(), codes = Object.keys(curr);
-  if(!codes.length) return;          // ยังไม่มีตู้ที่จับคู่+มีสัญญาณ (config/ค่าสดยังไม่มา) -> ยังไม่เริ่มนับ
-  if(!AF.booted && !Object.keys(AF.prev).length){
-    // ครั้งแรกสุด (ไม่มีประวัติ): ลงภาพรวมเงียบ ๆ ไม่เด้งย้อนหลัง
-    const bad = codes.filter(c => curr[c].key !== "ok");
-    afPush([{ sys:true, line:"เริ่มเฝ้าระวัง · " + codes.length + " ตู้" + (bad.length ? " · ผิดปกติ " + bad.length : " · ปกติทั้งหมด") }]
-      .concat(bad.map(c => afEv(curr[c], "ok"))));
-  } else {
-    const ev = afDiff(curr);
-    if(ev.length){ afPush(ev); if(Date.now() >= AF.armAt) ev.forEach(afFire); }
+  const curr = afStatusAll(), codes = Object.keys(curr), server = afServerMode();
+  if(codes.length){                 // มีตู้ที่จับคู่+มีสัญญาณแล้ว (ไม่งั้นยังไม่เริ่มนับ)
+    if(!AF.booted && !Object.keys(AF.prev).length){
+      // ครั้งแรกสุด (ไม่มีประวัติ): ลงภาพรวมเงียบ ๆ ไม่เด้งย้อนหลัง (เฉพาะโหมดเดิมที่แชทประกอบเอง)
+      if(!server){
+        const bad = codes.filter(c => curr[c].key !== "ok");
+        afPush([{ sys:true, line:"เริ่มเฝ้าระวัง · " + codes.length + " ตู้" + (bad.length ? " · ผิดปกติ " + bad.length : " · ปกติทั้งหมด") }]
+          .concat(bad.map(c => afEv(curr[c], "ok"))));
+      }
+    } else {
+      const ev = afDiff(curr);        // เทียบการเปลี่ยนสถานะจากค่าสด
+      if(ev.length){
+        if(!server) afPush(ev);       // โหมดเดิม: ขึ้น bubble ที่ประกอบเอง · โหมด server: ฟีดมาจาก log จริง
+        if(Date.now() >= AF.armAt) ev.forEach(afFire);   // แจ้งเตือนเบราว์เซอร์ (ทั้งสองโหมด) เมื่อสถานะเปลี่ยน
+      }
+    }
+    AF.booted = true; AF.prev = curr; afSavePrev();
   }
-  AF.booted = true; AF.prev = curr; afSavePrev();
-  afBadge();
+  afBadge();                          // โหมด server: ฟีดมาจาก setState -> afIngest (ไม่ต้องยิงเพิ่มตรงนี้)
   if(typeof view !== "undefined" && view === "alerts" && typeof render === "function") render();
 }
 
@@ -156,15 +205,17 @@ function afSection(){
     (perm === "denied" ? "แจ้งเตือนถูกบล็อก — เปิดที่ตั้งค่าเบราว์เซอร์" : "เปิดแจ้งเตือนบนเครื่องนี้") + '</button>';
   const head = '<div class="af-head"><div class="af-ttl">แจ้งเตือน<span class="af-sub">' +
     (n ? n + " ตู้ผิดปกติตอนนี้" : "ทุกตู้ปกติ") + '</span></div>' +
-    (AF.feed.length ? '<button class="af-clear" id="afclear" type="button">ล้างประวัติ</button>' : '') + '</div>';
+    (AF.feed.length && !afServerMode() ? '<button class="af-clear" id="afclear" type="button">ล้างประวัติ</button>' : '') + '</div>';
   let body;
-  if(!AF.feed.length) body = '<div class="af-empty"><div class="af-eico">🔔</div>ยังไม่มีแจ้งเตือน' +
+  if(!AF.feed.length) body = AF.loading ? '' :
+    '<div class="af-empty"><div class="af-eico">🔔</div>ยังไม่มีแจ้งเตือน' +
     '<small>เมื่อมีตู้หลุดช่วง หรือขาดการติดต่อ ข้อความจะขึ้นที่นี่</small></div>';
   else { let h = "", lastDay = "";
     AF.feed.forEach(e => { const dk = afDayKey(e.ts); if(dk !== lastDay){ h += '<div class="af-day"><span>' + afDayLabel(e.ts) + '</span></div>'; lastDay = dk; }
       h += e.sys ? '<div class="af-sys">' + esc(e.line) + '</div>' : afBubble(e); });
     body = '<div class="af-feed" id="affeed">' + h + '</div>'; }
-  return '<div class="af-wrap">' + head + enableChip + body + '</div>';
+  const load = AF.loading ? '<div class="af-load"><div class="af-spin"></div>กำลังโหลด…</div>' : '';
+  return '<div class="af-wrap">' + head + enableChip + body + load + '</div>';
 }
 
 // ผูกปุ่มในหน้าแจ้งเตือน (render() เรียกหลังวาด)

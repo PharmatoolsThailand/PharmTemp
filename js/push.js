@@ -47,9 +47,10 @@ async function fcmEnable(){
     const reg = await navigator.serviceWorker.register("firebase-messaging-sw.js");
     const token = await messaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: reg });
     if(!token) return { ok:false, why:"no-token" };
-    messaging.onMessage(payload => {       // ข้อความเข้าตอนเปิดแอพอยู่ (background จัดการใน service worker)
+    messaging.onMessage(payload => {       // push เข้าขณะเปิดเว็บ -> ดึงค่าสดทันที (realtime): afScan ในนั้นอัปเดตแชท/การ์ดเอง
       const d = payload.data || {};
-      try{ if(typeof afFire === "function") afFire({ icon:"🔔", name:d.title || "PharmTemp", ns:d.body || "" }); }catch(e){}
+      if(typeof tickLive === "function"){ try{ tickLive(); }catch(e){} }
+      else { try{ if(typeof afFire === "function") afFire({ icon:"🔔", name:d.title || "PharmTemp", ns:d.body || "" }); }catch(e){} }
     });
     try{ localStorage.setItem("pt_fcm_token", token); }catch(e){}
     await fcmSendToken(token);

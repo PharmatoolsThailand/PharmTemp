@@ -28,13 +28,19 @@ document.querySelectorAll(".bn").forEach(b => b.onclick = () => {
   if(v === "list" || v === "plan"){ try{ localStorage.setItem("pt_view", v); }catch(e){} try{ PTSYNC.push("layout"); }catch(e){} }
   if(v !== "plan") editMap = false;
   setActiveNav(); render();
+  if(v === "alerts" && typeof afRefreshNow === "function") afRefreshNow();   // เข้าหน้าแชท -> โชว์ตัวโหลด + ดึงค่าสด+log ทันที
 });
 
 // เริ่มทันใจ: ค่าตั้ง + "ค่าจริงล่าสุดที่แคชไว้" (restoreCache) โชว์เลยไม่ต้องรอเน็ต
 loadCfg(); buildGroups(); restoreCache(); render();
 ntfDeepLink();                                    // เปิดจากลิงก์ใน LINE (#d=<เครื่อง>) -> เปิดตู้นั้นเลย ถ้ารู้จักตู้แล้ว
+ntfOpenChat();                                    // เปิดจากการแจ้งเตือน (#alerts) -> เข้าหน้าแชท
 PTSYNC.hydrate().then(() => ntfDeepLink());       // แล้วดึงของสดจากชีตทับทันที (auto-retry ถ้าพลาด) · เครื่องใหม่: ลองเปิดตู้อีกครั้งหลังได้ค่าตั้ง
-addEventListener("hashchange", () => { _ntfDeep = false; ntfDeepLink(); });
+addEventListener("hashchange", () => { _ntfDeep = false; if(!ntfOpenChat()) ntfDeepLink(); });
+// แอพเปิดอยู่แล้ว กดแจ้งเตือน -> service worker ส่งข้อความมาให้สลับไปหน้าแชท
+if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
+  if(e.data && e.data.type === "pt-open-alerts"){ view = "alerts"; try{ setActiveNav(); }catch(_){} render(); if(typeof afRefreshNow === "function") afRefreshNow(); }
+});
 
 // รีเฟรชอัตโนมัติ — ดึงครั้งเดียว ทุกส่วนของหน้าอ่านสำเนาเดียวกัน:
 //   · ทุก 2 นาที: ค่าปัจจุบัน (live) ของทุกตู้ = state แบบเบา 1 คำขอ -> การ์ด · ผัง · ป๊อปอัปที่เปิดอยู่

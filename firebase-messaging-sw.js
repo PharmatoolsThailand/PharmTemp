@@ -17,7 +17,7 @@ firebase.messaging().onBackgroundMessage(payload => {
   self.registration.showNotification(d.title || "PharmTemp แจ้งเตือน", {
     body: d.body || "",
     icon: "icon-192.png",
-    badge: "icon-192.png",
+    badge: "badge-96.png",
     tag: "pt-fcm",
     renotify: true,
     lang: "th",
@@ -27,9 +27,13 @@ firebase.messaging().onBackgroundMessage(payload => {
 
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const link = (e.notification.data && e.notification.data.link) || "./index.html";
-  e.waitUntil(clients.matchAll({ type:"window", includeUncontrolled:true }).then(cs => {
-    for(const c of cs){ if("focus" in c) return c.focus(); }
-    if(clients.openWindow) return clients.openWindow(link);
-  }));
+  const raw = (e.notification.data && e.notification.data.link) || "./index.html";
+  const target = raw.split("#")[0] + "#alerts";     // กดแล้วเข้าหน้าแชทแจ้งเตือนเสมอ
+  e.waitUntil((async () => {
+    const cs = await clients.matchAll({ type:"window", includeUncontrolled:true });
+    for(const c of cs){
+      if("focus" in c){ await c.focus(); c.postMessage({ type:"pt-open-alerts" }); return; }   // แท็บเปิดอยู่ -> สลับไปแชท
+    }
+    if(clients.openWindow) return clients.openWindow(target);                                    // ยังไม่เปิด -> เปิดใหม่ที่ #alerts
+  })());
 });

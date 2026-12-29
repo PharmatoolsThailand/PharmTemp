@@ -178,3 +178,14 @@ function ntfDeepLink(){
   }
   return false;                                        // ยังไม่รู้จักตู้นี้ (ค่าตั้งยังไม่โหลด) -> main.js ลองใหม่หลังซิงก์
 }
+
+// ลิงก์จากการแจ้งเตือน (FCM / service worker): …/#alerts -> เข้าหน้าแชทแจ้งเตือนเลย
+function ntfOpenChat(){
+  if((location.hash || "").toLowerCase() !== "#alerts") return false;
+  if(typeof view !== "undefined") view = "alerts";
+  try{ setActiveNav(); }catch(e){}
+  try{ render(); }catch(e){}
+  try{ if(typeof afRefreshNow === "function") afRefreshNow(); }catch(e){}   // โชว์ตัวโหลด + ดึงค่าสด+log ทันที
+  try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}  // ล้าง hash กันค้างตอนรีโหลด
+  return true;
+}

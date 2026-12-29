@@ -6,10 +6,15 @@
   <title>PharmTemp — เฝ้าระวังอุณหภูมิวัคซีน</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" />
-  <link rel="stylesheet" href="css/styles.css?v=20261229b" />
+  <link rel="stylesheet" href="css/styles.css?v=20261229h" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0d8f9e" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 </head>
 <body>
   <div class="app">
+    <header class="appbar">
     <div class="top">
       <div class="logo">
         <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 13V8"/></svg></div>
@@ -30,6 +35,7 @@
       <button class="bn" data-v="alerts" type="button" role="tab" aria-label="แจ้งเตือน">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>แจ้งเตือน</span><span class="bn-badge" id="bnbadge" style="display:none"></span></button>
     </nav>
+    </header>
 
     <div id="ntfbar" class="ntfbar" role="button" tabindex="0" style="display:none"></div>
     <div id="groups"></div>
@@ -75,19 +81,19 @@
   <script src="js/config.js?v=20261205b"></script>
   <script src="js/utils.js?v=20261201b"></script>
   <script src="js/store.js?v=20261201b"></script>
-  <script src="js/api.js?v=20261229b"></script>
+  <script src="js/api.js?v=20261229h"></script>
   <script src="js/charts.js?v=20261202a"></script>
   <script src="js/report.js?v=20261201b"></script>
   <script src="js/plan.js?v=20261201b"></script>
   <script src="js/ui.js?v=20261229b"></script>
   <script src="js/devcfg.js?v=20261202b"></script>
-  <script src="js/connlog.js?v=20261202a"></script>
+  <script src="js/connlog.js?v=20261229h"></script>
   <script src="js/ota.js?v=20261205c"></script>
   <script src="js/detail.js?v=20261205b"></script>
-  <script src="js/notify.js?v=20261202b"></script>
+  <script src="js/notify.js?v=20261229h"></script>
   <script src="js/settings.js?v=20261205d"></script>
-  <script src="js/push.js?v=20261229b"></script>
-  <script src="js/alertfeed.js?v=20261229e"></script>
-  <script src="js/main.js?v=20261229b"></script>
+  <script src="js/push.js?v=20261229c"></script>
+  <script src="js/alertfeed.js?v=20261229h"></script>
+  <script src="js/main.js?v=20261229h"></script>
 </body>
 </html>

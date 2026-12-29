@@ -7,12 +7,13 @@ let PTDEV  = {};                                  // {deviceCode: {lo,hi,intv_mi
 let PTPEND = {};                                  // {deviceCode: [คำสั่ง]} คำสั่งที่ยังรอเครื่องมารับ
 let PTNOTIFY = null;                              // ค่าตั้งการแจ้งเตือน LINE {on,until,short,mute} (null = ยังไม่เคยตั้ง = เปิด/แบบเต็ม)
 let PTCAPS = [];                                  // ความสามารถของ Apps Script ที่ deploy อยู่ (รุ่นเก่า = [] -> ปุ่มที่ต้องใช้รุ่นใหม่ถูกปิด)
-let PTNET  = {};                                  // {deviceCode: [{from,to,c,th,dt,late,lost,n}]} ประวัติเน็ตหลุด 7 วัน (NetLog) · ไม่มี key = ยังโหลดไม่ได้ ≠ ไม่เคยหลุด
+let PTNET  = {};                                  // {deviceCode: [{from,to,c,th,dt,late,lost,n}]} ประวัติเน็ตหลุด 3 วัน (NetLog) · ไม่มี key = ยังโหลดไม่ได้ ≠ ไม่เคยหลุด
 // ผลจาก action=state ครั้งเดียว -> ค่าสด + ค่าตั้งของเครื่อง + คำสั่งค้าง (Apps Script รุ่นเก่าไม่มี devices/pend = คงของเดิม)
 function setState(st){ PTLIVE = st.live || {}; if(st.devices) PTDEV = st.devices; PTPEND = st.pend || {};
   PTCAPS = st.caps || [];
   if(st.notify) PTNOTIFY = st.notify;                                           // Apps Script รุ่นใหม่ส่งมาแยกทุกครั้ง
   else if(st.app && st.app.notify != null){ try{ PTNOTIFY = JSON.parse(st.app.notify); }catch(e){} }
+  if(st.alerts && typeof afIngest === "function") afIngest(st.alerts);          // แชทรีเฟรชจาก log จริง (ติดมากับ state)
   saveLiveCache(); }
 const ptCan = f => PTCAPS.indexOf(f) >= 0;          // Apps Script ที่ deploy อยู่รองรับฟีเจอร์นี้ไหม (รุ่นเก่า = ไม่ -> ใช้วิธีเดิม)
 // รหัสสั่งงาน (CMD_KEY) ที่ใส่ไว้ใน ⚙ ของเบราว์เซอร์นี้ — ทุกการแก้ (ผัง · ชื่อตู้ · จับคู่ · หมายเหตุ · คำสั่ง · LINE) ต้องมี
@@ -209,7 +210,8 @@ const PTSYNC = (function(){
       if(ptCanEdit()) ["config","layout","notes"].forEach(w => { if(app[w] == null && hasLocal(w)) push(w); });
       setState(st);
       loadCfg(); buildGroups(); applyLive();
-      view = ptStr("pt_view") || view; render();
+      if(view !== "alerts") view = ptStr("pt_view") || view;   // อยู่หน้าแชทอยู่ -> ซิงก์อย่าเตะออก
+      render();
       setStatus("ซิงก์แล้ว " + now().slice(0,5),"ok");
       hydrateTries = 0;
       // ผูกผล 24 ชม. ที่ยิงไว้ (ถ้า config เปลี่ยน device ที่ยังไม่ prefetch ค่อยดึงใหม่)

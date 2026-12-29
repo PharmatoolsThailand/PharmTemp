@@ -37,7 +37,8 @@ body{background:var(--bg);color:var(--ink);font-family:var(--f-body);line-height
 .app{max-width:920px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));padding-block:18px 40px}
 .tnum{font-variant-numeric:tabular-nums}
 
-.top{display:flex;align-items:center;gap:13px;flex-wrap:nowrap;margin-bottom:16px}
+.appbar{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:14px 16px;margin-bottom:20px}
+.top{display:flex;align-items:center;gap:13px;flex-wrap:nowrap;margin-bottom:12px}
 .logo{display:flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
 .logo>div{min-width:0}
 .logo h1,.logo .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -421,6 +422,9 @@ select.si{cursor:pointer}
   .logo{min-width:0}
   .logo .sub{display:none}
   .syncst{display:none!important}   /* status still works; hidden to keep header tight */
+  .appbar{padding:10px 12px;border-radius:14px;margin-bottom:14px}
+  .top{margin-bottom:0;gap:8px}
+  .clock{display:none}   /* balance: ให้ชื่อแอพเต็ม — เวลาอยู่ที่ status bar เครื่องแล้ว */
   /* unit tabs: horizontal swipe strip instead of forcing page width */
   .utabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
   .utabs::-webkit-scrollbar{display:none}
@@ -685,7 +689,7 @@ select.si{cursor:pointer}
 :root[data-theme="dark"]{ --cold:#5a9bf0; --cold-soft:#15243c; }
 
 /* ===== แถบสลับหน้า — คอม: แท็บแนวนอนใต้หัว · มือถือ: แถบล่างแบบ Facebook ===== */
-.bnav{display:flex;gap:6px;margin:10px 0 2px;flex-wrap:wrap}
+.bnav{display:flex;gap:6px;margin:0;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
 .bn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);color:var(--muted);
   padding:9px 18px;border-radius:11px;cursor:pointer;font-family:var(--f-head);font-weight:600;font-size:14px;position:relative;
   -webkit-tap-highlight-color:transparent;transition:background .12s,color .12s}
@@ -699,7 +703,7 @@ select.si{cursor:pointer}
 @media (max-width:640px){
   .bnav{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;gap:0;flex-wrap:nowrap;
     background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -2px 14px rgba(0,0,0,.1);
-    padding-bottom:env(safe-area-inset-bottom)}
+    padding:0 0 env(safe-area-inset-bottom)}
   .bn{flex:1;flex-direction:column;gap:3px;border:0;border-radius:0;background:transparent;color:var(--muted);
     padding:8px 2px 6px;font-size:11px}
   .bn svg{width:23px;height:23px}
@@ -735,6 +739,11 @@ select.si{cursor:pointer}
 .af-msg.cold .af-ava{background:var(--cold-soft);border-color:var(--cold)}     .af-msg.cold .af-bub{border-left-color:var(--cold)}   .af-msg.cold .af-h{color:var(--cold)}
 .af-msg.off  .af-ava{background:var(--surface2)}                                .af-msg.off  .af-bub{border-left-color:var(--muted)}  .af-msg.off  .af-h{color:var(--muted)}
 .af-msg.ok   .af-ava{background:var(--ok-soft);border-color:var(--ok)}          .af-msg.ok   .af-bub{border-left-color:var(--ok)}      .af-msg.ok   .af-h{color:var(--ok)}
+.af-msg.info .af-ava{background:var(--surface2);border-color:var(--accent)}     .af-msg.info .af-bub{border-left-color:var(--accent)} .af-msg.info .af-h{color:var(--accent)}
+.af-load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;display:flex;flex-direction:column;align-items:center;gap:10px;
+  background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:18px 22px;color:var(--muted);font-size:12.5px;font-weight:600}
+.af-spin{width:32px;height:32px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:afspin .7s linear infinite}
+@keyframes afspin{to{transform:rotate(360deg)}}
 .af-empty{text-align:center;color:var(--muted);font-size:13px;display:flex;flex-direction:column;gap:6px;padding:46px 24px}
 .af-eico{font-size:40px;opacity:.5}
 .af-empty small{font-size:11.5px}

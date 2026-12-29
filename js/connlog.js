@@ -1,5 +1,5 @@
 /* connlog.js — แท็บ "การเชื่อมต่อ" ในป๊อปอัปตู้: ประวัติขาดการเชื่อมต่อที่ "เครื่องจดเอง" (ชีต NetLog)
-   แถบเวลา 24 ชม. + สรุป 7 วัน + รายการใหม่สุดก่อน
+   แถบเวลา 24 ชม. + สรุป 3 วัน + รายการใหม่สุดก่อน
    ต้องมีทั้ง Apps Script ที่รองรับ (caps "net") และเฟิร์มแวร์ตั้งแต่ NET_FW — ไม่ครบใช้วิธีเดิม (เดาจากช่องว่างในกราฟ)
    ซึ่งมองไม่เห็นการหลุดที่เครื่องส่งค่าย้อนหลังครบแล้ว (ช่องว่างหายหมด) */
 
@@ -17,12 +17,12 @@ function netSource(d){
   return PTNET[d.id] ? "log" : "wait";
 }
 function netData(d){
-  const t1 = Date.now(), w7 = t1 - 7 * 86400000;
-  const all = (PTNET[d.id] || []).filter(e => e.to >= w7);
+  const t1 = Date.now(), w3 = t1 - 3 * 86400000;
+  const all = (PTNET[d.id] || []).filter(e => e.to >= w3);
   const longs = all.filter(e => !(e.n > 0)), blips = all.filter(e => e.n > 0);
   return { longs, blips,
     nBlip: blips.reduce((a, e) => a + e.n, 0),
-    downMin: longs.reduce((a, e) => a + (Math.min(e.to, t1) - Math.max(e.from, w7)) / 60000, 0),
+    downMin: longs.reduce((a, e) => a + (Math.min(e.to, t1) - Math.max(e.from, w3)) / 60000, 0),
     lost: longs.reduce((a, e) => a + (e.lost || 0), 0),
     nOff: longs.filter(netOff).length };
 }
@@ -55,9 +55,9 @@ function netRow(e){
     '<span class="nl-why">' + esc(netLbl(e)) + (e.dt ? '<small>' + esc(String(e.dt)) + '</small>' : '') + '</span>' + netDataTxt(e) + '</div>';
 }
 function netSum(nd){
-  if(!nd.longs.length && !nd.nBlip) return '<div class="nl-sum ok">7 วันล่าสุด: ไม่มีการขาดการเชื่อมต่อ ✓</div>';
+  if(!nd.longs.length && !nd.nBlip) return '<div class="nl-sum ok">3 วันล่าสุด: ไม่มีการขาดการเชื่อมต่อ ✓</div>';
   const nNet = nd.longs.length - nd.nOff;
-  return '<div class="nl-sum">7 วันล่าสุด: <b>ขาด ' + nd.longs.length + ' ครั้ง</b> · รวม ' + fmtDur(Math.max(1, nd.downMin)) +
+  return '<div class="nl-sum">3 วันล่าสุด: <b>ขาด ' + nd.longs.length + ' ครั้ง</b> · รวม ' + fmtDur(Math.max(1, nd.downMin)) +
     (nd.nOff ? ' <span class="nl-part">(เน็ตหลุด ' + nNet + ' · เครื่องดับ ' + nd.nOff + ')</span>' : '') +
     ' · ' + (nd.lost ? '<span class="bad">ค่าอุณหภูมิหาย ' + nd.lost + ' แถว</span>' : '<span class="good">ค่าอุณหภูมิที่เครื่องวัดได้ส่งถึงชีตครบ</span>') + '</div>';
 }
@@ -77,8 +77,8 @@ function connSection(d, ci){
       '<b class="nl-dur">' + fmtDur(ci.lastSeenMin) + '</b><span class="nl-why">รอเครื่องกลับมาแจ้งสาเหตุ<small>ติดต่อครั้งล่าสุด ' + hmLbl(lv.t) + ' น.</small></span><span class="nl-d">รอส่ง</span></div>' : '';
     const rows = ongoing + nd.longs.slice().reverse().slice(0, 30).map(netRow).join("");
     body = netSum(nd) + netBar(d, nd, ci) +
-      '<div class="connlog"><div class="cl-h">ประวัติ 7 วันล่าสุด · เครื่องจดเวลาและสาเหตุเอง</div>' +
-      (rows || '<div class="cl none">ไม่พบการขาดการเชื่อมต่อใน 7 วันล่าสุด ✓</div>') +
+      '<div class="connlog"><div class="cl-h">ประวัติ 3 วันล่าสุด · เครื่องจดเวลาและสาเหตุเอง</div>' +
+      (rows || '<div class="cl none">ไม่พบการขาดการเชื่อมต่อใน 3 วันล่าสุด ✓</div>') +
       (nd.nBlip ? '<div class="nl-blip">+ สะดุดสั้น ๆ ไม่ถึง 1 นาที รวม ' + nd.nBlip + ' ครั้ง (ไม่ทำให้ค่าล่าช้า)</div>' : '') + '</div>';
   } else if(src === "wait"){
     body = '<div class="connlog"><div class="cl none">กำลังโหลดประวัติการเชื่อมต่อ …</div></div>';
