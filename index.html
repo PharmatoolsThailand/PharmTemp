@@ -6,7 +6,7 @@
   <title>PharmTemp — เฝ้าระวังอุณหภูมิวัคซีน</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" />
-  <link rel="stylesheet" href="css/styles.css?v=20261205a" />
+  <link rel="stylesheet" href="css/styles.css?v=20261229b" />
 </head>
 <body>
   <div class="app">
@@ -22,12 +22,18 @@
       <button class="iconbtn" id="settings" title="ตั้งค่า" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
 
+    <nav class="bnav" id="bnav" role="tablist" aria-label="สลับหน้า">
+      <button class="bn on" data-v="list" type="button" role="tab" aria-label="รายการ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>รายการ</span></button>
+      <button class="bn" data-v="plan" type="button" role="tab" aria-label="แผนผัง">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3z"/><path d="M9 3v15M15 6v15"/></svg><span>แผนผัง</span></button>
+      <button class="bn" data-v="alerts" type="button" role="tab" aria-label="แจ้งเตือน">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>แจ้งเตือน</span><span class="bn-badge" id="bnbadge" style="display:none"></span></button>
+    </nav>
+
     <div id="ntfbar" class="ntfbar" role="button" tabindex="0" style="display:none"></div>
     <div id="groups"></div>
 
-    <footer>
-      อ่านค่าสดจากเครื่องวัดผ่าน Google Sheet · รายงานประจำเดือนกรอกอัตโนมัติจากข้อมูลที่บันทึก · ช่วงมาตรฐาน 2–8 °C
-    </footer>
   </div>
 
   <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="รายละเอียดตู้เย็น">
@@ -69,17 +75,19 @@
   <script src="js/config.js?v=20261205b"></script>
   <script src="js/utils.js?v=20261201b"></script>
   <script src="js/store.js?v=20261201b"></script>
-  <script src="js/api.js?v=20261205b"></script>
+  <script src="js/api.js?v=20261229b"></script>
   <script src="js/charts.js?v=20261202a"></script>
   <script src="js/report.js?v=20261201b"></script>
   <script src="js/plan.js?v=20261201b"></script>
-  <script src="js/ui.js?v=20261205a"></script>
+  <script src="js/ui.js?v=20261229b"></script>
   <script src="js/devcfg.js?v=20261202b"></script>
   <script src="js/connlog.js?v=20261202a"></script>
   <script src="js/ota.js?v=20261205c"></script>
   <script src="js/detail.js?v=20261205b"></script>
   <script src="js/notify.js?v=20261202b"></script>
   <script src="js/settings.js?v=20261205d"></script>
-  <script src="js/main.js?v=20261202b"></script>
+  <script src="js/push.js?v=20261229b"></script>
+  <script src="js/alertfeed.js?v=20261229e"></script>
+  <script src="js/main.js?v=20261229b"></script>
 </body>
 </html>

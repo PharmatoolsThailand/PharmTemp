@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>PharmTemp แจ้งเตือน</title>
+  <meta name="theme-color" content="#0d8f9e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PharmTemp" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="css/app.css?v=2" />
+</head>
+<body>
+  <header class="hdr">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 13V8"/></svg>
+    </div>
+    <div class="htxt">
+      <h1>PharmTemp แจ้งเตือน</h1>
+      <div class="hsub"><span class="hdot" id="hdot"></span><span id="hstat">กำลังเชื่อมต่อ…</span></div>
+    </div>
+    <div class="hbtns">
+      <button class="ibtn" id="ntf" type="button" aria-label="เปิดการแจ้งเตือน">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+      </button>
+      <button class="ibtn" id="refresh" type="button" aria-label="รีเฟรช">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+      </button>
+      <button class="ibtn" id="gear" type="button" aria-label="ตั้งค่า">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="feed" id="feed"></main>
+
+  <div class="sov" id="sov" role="dialog" aria-modal="true" aria-label="ตั้งค่า">
+    <div class="scard">
+      <h2>ตั้งค่า<button id="sclose" type="button" aria-label="ปิด">×</button></h2>
+      <button class="stest" id="stest" type="button">🔔 ทดสอบการแจ้งเตือน</button>
+      <div class="fld">
+        <label for="f_exec">ลิงก์ Google Sheet (เว้นว่าง = ใช้ค่าเริ่มต้น)</label>
+        <input type="text" id="f_exec" placeholder="https://script.google.com/.../exec" />
+      </div>
+      <div class="fld">
+        <label for="f_poll">รอบดึงข้อมูล (วินาที · ขั้นต่ำ 15)</label>
+        <input type="number" id="f_poll" min="15" step="5" />
+      </div>
+      <div class="fld row">
+        <label for="f_sound">เสียงเตือนเมื่อมีข้อความใหม่</label>
+        <span class="sw"><input type="checkbox" id="f_sound" /><span class="tr"></span></span>
+      </div>
+      <p class="hint">แอพนี้รับแจ้งเตือนอย่างเดียว ไม่สั่งงานเครื่อง · เด้งเตือนได้ขณะเปิดแอพหรือค้างพื้นหลัง — ปิดแอพสนิทนานจะยังไม่เด้ง (ต้องเพิ่ม push ภายหลัง)</p>
+      <div class="sbtns">
+        <button class="danger" id="sclear" type="button">ล้างประวัติ</button>
+        <button class="prim" id="ssave" type="button">บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js?v=2"></script>
+  <script src="js/api.js?v=2"></script>
+  <script src="js/monitor.js?v=2"></script>
+  <script src="js/notify.js?v=2"></script>
+  <script src="js/ui.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
+</body>
+</html>

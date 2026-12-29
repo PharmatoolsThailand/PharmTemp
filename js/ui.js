@@ -49,6 +49,7 @@ function fridgeCard(gi, d, fi){
 function render(){
   if(typeof ntfBanner === "function") ntfBanner();      // กระดิ่ง + แถบ "ปิดการแจ้งเตือน LINE อยู่"
   const root = document.getElementById("groups"); if(!root) return;
+  if(view === "alerts"){ root.innerHTML = afSection(); afWire(); setActiveNav(); return; }
   if(!groups.length) buildGroups();
   uIdx = Math.min(uIdx, Math.max(0, groups.length-1));
   const g = groups[uIdx] || { unit:"", sub:"", fridges:[] };
@@ -78,13 +79,10 @@ function render(){
     : '<div class="usec"><div class="emptyu">ยังไม่มีตู้เย็นในจุดนี้ — เพิ่มได้ที่ <b>⚙ ตั้งค่า</b></div></div>';
   root.innerHTML =
     '<div class="utabs">' + tabs + '</div>' +
-    '<div class="vbar"><div class="vtog" role="tablist">' +
-      '<button class="vt' + (view==='list'?' on':'') + '" data-v="list" type="button">📋 รายการ</button>' +
-      '<button class="vt' + (view==='plan'?' on':'') + '" data-v="plan" type="button">🗺️ แผนผัง</button></div>' +
-      '<span class="gstat vsum">' + (gal?'<span class="al">🔔 '+gal+' หลุด</span>':'') + (goff?'<span class="of">○ '+goff+' ออฟไลน์</span>':'') + '<span class="ok">● '+gok+' ปกติ</span></span></div>' +
+    '<div class="vbar"><span class="gstat vsum">' + (gal?'<span class="al">🔔 '+gal+' หลุด</span>':'') + (goff?'<span class="of">○ '+goff+' ออฟไลน์</span>':'') + '<span class="ok">● '+gok+' ปกติ</span></span></div>' +
     (view==='plan' ? planSec : listSec);
   root.querySelectorAll(".utab").forEach(b => b.onclick = () => { uIdx = +b.dataset.u; render(); });
-  root.querySelectorAll(".vt").forEach(b => b.onclick = () => { view = b.dataset.v; try{ localStorage.setItem("pt_view", view); }catch(e){} try{ PTSYNC.push("layout"); }catch(e){} if(view !== "plan") editMap = false; render(); });
+  setActiveNav();
   root.querySelectorAll(".fcard").forEach(c => { const r = c.parentElement;
     c.onclick = () => openDetail(groups[r.dataset.g], groups[r.dataset.g].fridges[r.dataset.f]); });
   if(view === "plan"){

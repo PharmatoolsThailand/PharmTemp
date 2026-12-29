@@ -107,6 +107,7 @@ const API = {
 function applyLive(){
   FRIDGES.forEach(d => { const v = d.id ? PTLIVE[d.id] : null;
     d.live = v ? { s1: sensorVal(v.s1), s2: sensorVal(v.s2), t: v.t, a: v.a } : null; });
+  try{ if(typeof afScan === "function") afScan(); }catch(e){}   // ตรวจการเปลี่ยนสถานะ -> ฟีด + แจ้งเตือนเบราว์เซอร์
 }
 // 24 ชม. ของทุกตู้ = "สำเนาเดียว" (d.day) ที่การ์ด · กราฟ · ต่ำสุด/สูงสุด · ป๊อปอัป · แท็บการเชื่อมต่อ ใช้ร่วมกัน
 let DAYS_AT = 0, DAYS_TRY = 0;                    // ได้ครบล่าสุดเมื่อไร / ลองดึงล่าสุดเมื่อไร (ms)

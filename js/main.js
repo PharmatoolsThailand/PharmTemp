@@ -21,6 +21,15 @@ clockEl.textContent = now();
 // ปุ่มรีเฟรช: ดึงค่าปัจจุบัน + 24 ชม. ใหม่จากชีต
 document.getElementById("refresh").onclick = () => PTSYNC.refresh();
 
+// แถบล่าง (มือถือ) / แท็บบน (คอม): สลับหน้า รายการ · แผนผัง · แจ้งเตือน
+//   list/plan = มุมมองที่แชร์ (เก็บใน pt_view + ซิงก์ผัง) · alerts = หน้าแจ้งเตือนเฉพาะเครื่องนี้ (ไม่ซิงก์)
+document.querySelectorAll(".bn").forEach(b => b.onclick = () => {
+  const v = b.dataset.v; view = v;
+  if(v === "list" || v === "plan"){ try{ localStorage.setItem("pt_view", v); }catch(e){} try{ PTSYNC.push("layout"); }catch(e){} }
+  if(v !== "plan") editMap = false;
+  setActiveNav(); render();
+});
+
 // เริ่มทันใจ: ค่าตั้ง + "ค่าจริงล่าสุดที่แคชไว้" (restoreCache) โชว์เลยไม่ต้องรอเน็ต
 loadCfg(); buildGroups(); restoreCache(); render();
 ntfDeepLink();                                    // เปิดจากลิงก์ใน LINE (#d=<เครื่อง>) -> เปิดตู้นั้นเลย ถ้ารู้จักตู้แล้ว

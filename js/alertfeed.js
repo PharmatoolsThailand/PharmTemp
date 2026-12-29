@@ -1,0 +1,187 @@
+/* alertfeed.js — ฟีดแจ้งเตือนในหน้าเดียว (แชทแบบไลน์) + แจ้งเตือนเบราว์เซอร์
+   อ่านสถานะจากข้อมูลเดิมของ dashboard (connInfo/stat/last) ไม่ดึงซ้ำ · เก็บฟีด+สถานะก่อนหน้าใน localStorage
+   afScan() ถูกเรียกจาก applyLive() ทุกครั้งที่ได้ค่าสด -> เทียบการเปลี่ยนสถานะ -> ขึ้น bubble + เด้งเตือน */
+
+const AF = { feed: [], prev: {}, booted: false, armAt: 0, _loaded: false };
+const AF_MAX = 300;
+const AF_LS = { feed: "pt_af_feed", prev: "pt_af_prev" };
+
+function afLoad(){
+  if(AF._loaded) return; AF._loaded = true;
+  try{ AF.feed = JSON.parse(localStorage.getItem(AF_LS.feed) || "[]") || []; }catch(e){ AF.feed = []; }
+  try{ AF.prev = JSON.parse(localStorage.getItem(AF_LS.prev) || "null") || {}; }catch(e){ AF.prev = {}; }
+  // ล้างรายการรูปแบบเก่า (เซฟก่อนเปลี่ยนเป็นข้อความเต็ม — ไม่มี head/body ให้แสดงเต็มได้) เหลือเฉพาะข้อความเต็ม
+  const before = AF.feed.length;
+  AF.feed = AF.feed.filter(e => e.sys || e.head);
+  if(AF.feed.length !== before) afSaveFeed();
+  AF.armAt = Date.now() + 20000;      // กันเด้งรัว ๆ ตอนเพิ่งเปิดหน้า (โชว์ในฟีดได้ แต่ไม่เด้ง 20 วิแรก)
+}
+function afSaveFeed(){ try{ localStorage.setItem(AF_LS.feed, JSON.stringify(AF.feed)); }catch(e){} }
+function afSavePrev(){ try{ localStorage.setItem(AF_LS.prev, JSON.stringify(AF.prev)); }catch(e){} }
+
+const AF_KTH = { hot:"อุณหภูมิสูง", cold:"อุณหภูมิต่ำ", oor:"อุณหภูมิหลุดช่วง" };
+const AF_KIC = { hot:"🔥", cold:"🧊", oor:"⚠️" };
+
+// สถานะทุกตู้ที่จับคู่แล้ว: ok | alarm(+kind) | offline — ใช้ตัวตัดสินเดียวกับการ์ด (connInfo/stat)
+function afStatusAll(){
+  const out = {};
+  (typeof FRIDGES !== "undefined" ? FRIDGES : []).forEach(d => {
+    if(!d.id) return;
+    const ci = connInfo(d); if(!ci.seen) return;
+    const at = (typeof PTLIVE !== "undefined" && PTLIVE[d.id]) ? (+PTLIVE[d.id].t || 0) : 0;
+    if(!ci.online){ out[d.id] = { key:"offline", kind:null, temp:null, name:d.name, code:d.id, at }; return; }
+    const s = stat(d), avg = pairAvg(last(d));
+    if(s.alarm){ let kind = "oor"; if(avg != null){ if(avg > HI) kind = "hot"; else if(avg < LO) kind = "cold"; }
+      out[d.id] = { key:"alarm", kind, temp:avg, name:d.name, code:d.id, at }; }
+    else out[d.id] = { key:"ok", kind:null, temp:avg, name:d.name, code:d.id, at };
+  });
+  return out;
+}
+
+function afEv(st, prevKey){
+  const code = st.code, m = afMeta(code), r = afRange(code), now = Date.now();
+  const rg = f1(r.lo) + "–" + f1(r.hi) + " °C", meta = afMetaLines(m, code), hm = afHM(now) + " น.";
+  let icon, type = st.key, head, body, ns;
+  if(st.key === "alarm"){
+    const dir = st.temp == null ? "" : (st.temp < r.lo ? "ต่ำกว่าช่วงปกติ " : (st.temp > r.hi ? "สูงกว่าช่วงปกติ " : "อยู่ในช่วงปกติ "));
+    icon = AF_KIC[st.kind] || "⚠️";
+    head = "⚠️ แจ้งเตือนอุณหภูมิผิดปกติ";
+    body = meta + "\n\n" + afDateTime(now) + "\nค่าเฉลี่ยอุณหภูมิปัจจุบัน " + (st.temp != null ? f1(st.temp) : "–") + " °C\n" + dir + rg;
+    ns = (st.temp != null ? (dir.trim() || "ผิดปกติ") + " " + f1(st.temp) + " °C" : "อุณหภูมิผิดปกติ") + " · " + hm;
+  } else if(st.key === "offline"){
+    const at = st.at || now, ago = Math.round((now - at) / 60000);
+    icon = "📴"; type = "offline";
+    head = "📴 แจ้งเตือนเครื่องวัดขาดการติดต่อ";
+    body = meta + "\nติดต่อครั้งล่าสุด " + afHM(at) + " น. วันที่ " + afDMY(at) + " (" + afDurTh(ago) + "ที่แล้ว)";
+    ns = "ขาดการติดต่อ " + afDurTh(ago);
+  } else if(prevKey === "offline"){           // กลับมาเชื่อมต่อ
+    icon = "📶"; type = "recover";
+    head = "📶 เครื่องวัดกลับมาเชื่อมต่อแล้ว";
+    body = meta + (st.temp != null ? "\nค่าเฉลี่ยอุณหภูมิล่าสุด " + f1(st.temp) + " °C" : "");
+    ns = "กลับมาเชื่อมต่อแล้ว" + (st.temp != null ? " · " + f1(st.temp) + " °C" : "");
+  } else {                                     // อุณหภูมิกลับเข้าช่วงปกติ
+    icon = "✅"; type = "recover";
+    head = "✅ อุณหภูมิกลับเข้าสู่ช่วงปกติแล้ว";
+    body = meta + "\n\n" + afDateTime(now) + "\nค่าเฉลี่ยอุณหภูมิปัจจุบัน " + (st.temp != null ? f1(st.temp) : "–") + " °C\nอยู่ในช่วงปกติ " + rg;
+    ns = "กลับปกติ " + (st.temp != null ? f1(st.temp) : "–") + " °C";
+  }
+  return { icon, type, kind: st.kind || null, head, body, name: m.name, ns };
+}
+
+// ---- ประกอบข้อความ "เต็ม" ให้ตรงรูปแบบที่ส่งบนไลน์ (รพ.ตั้งไว้ 2026-11-24) ----
+function afP2(n){ return (n < 10 ? "0" : "") + n; }
+function afDMY(ms){ const d = new Date(ms); return afP2(d.getDate()) + "/" + afP2(d.getMonth()+1) + "/" + d.getFullYear(); }
+function afDateTime(ms){ return "เวลา " + afHM(ms) + " น. วันที่ " + afDMY(ms); }
+function afDurTh(min){ min = Math.max(0, Math.round(min));
+  const d = Math.floor(min/1440), h = Math.floor((min%1440)/60), m = min%60, a = [];
+  if(d) a.push(d + " วัน"); if(h) a.push(h + " ชม."); if(m && !d) a.push(m + " นาที");
+  return a.join(" ") || "ไม่ถึงนาที"; }
+function afMeta(code){ const gs = (typeof groups !== "undefined") ? groups : [];
+  for(let gi = 0; gi < gs.length; gi++){ const g = gs[gi];
+    for(let fi = 0; fi < g.fridges.length; fi++){ const d = g.fridges[fi]; if(d.id === code)
+      return { name: d.name || code, place: (g.unit || "") + (g.sub && g.sub !== g.unit ? " (" + g.sub + ")" : "") }; } }
+  return { name: code, place: "" }; }
+function afRange(code){ const dv = (typeof PTDEV !== "undefined" && PTDEV[code]) ? PTDEV[code] : null;
+  const lo = dv && dv.lo != null && dv.lo !== "" ? +dv.lo : LO, hi = dv && dv.hi != null && dv.hi !== "" ? +dv.hi : HI;
+  return { lo, hi }; }
+function afMetaLines(m, code){ return "สถานที่ : " + (m.place || "-") + "\nตู้ : " + (m.name || "-") + "\nเครื่องวัด : " + code; }
+
+function afPush(items){ const now = Date.now();
+  items.forEach((e,i) => { e.ts = now + i; e.id = "a" + now + "_" + i; AF.feed.push(e); });
+  if(AF.feed.length > AF_MAX) AF.feed = AF.feed.slice(-AF_MAX);
+  afSaveFeed(); }
+
+function afDiff(curr){ const ev = [];
+  Object.keys(curr).forEach(code => { const c = curr[code], p = AF.prev[code], pk = p ? p.key : "ok";
+    let ch = c.key !== pk; if(!ch && c.key === "alarm" && p && p.kind !== c.kind) ch = true; if(!ch) return;
+    if(c.key === "alarm" || c.key === "offline") ev.push(afEv(c, pk));
+    else if(c.key === "ok" && (pk === "alarm" || pk === "offline")) ev.push(afEv(c, pk)); });
+  return ev; }
+
+function afScan(){
+  if(typeof FRIDGES === "undefined") return;
+  afLoad();
+  const curr = afStatusAll(), codes = Object.keys(curr);
+  if(!codes.length) return;          // ยังไม่มีตู้ที่จับคู่+มีสัญญาณ (config/ค่าสดยังไม่มา) -> ยังไม่เริ่มนับ
+  if(!AF.booted && !Object.keys(AF.prev).length){
+    // ครั้งแรกสุด (ไม่มีประวัติ): ลงภาพรวมเงียบ ๆ ไม่เด้งย้อนหลัง
+    const bad = codes.filter(c => curr[c].key !== "ok");
+    afPush([{ sys:true, line:"เริ่มเฝ้าระวัง · " + codes.length + " ตู้" + (bad.length ? " · ผิดปกติ " + bad.length : " · ปกติทั้งหมด") }]
+      .concat(bad.map(c => afEv(curr[c], "ok"))));
+  } else {
+    const ev = afDiff(curr);
+    if(ev.length){ afPush(ev); if(Date.now() >= AF.armAt) ev.forEach(afFire); }
+  }
+  AF.booted = true; AF.prev = curr; afSavePrev();
+  afBadge();
+  if(typeof view !== "undefined" && view === "alerts" && typeof render === "function") render();
+}
+
+// ---- แจ้งเตือนเบราว์เซอร์ (ทำงานขณะแท็บเปิดอยู่) ----
+function afNotifState(){ return ("Notification" in window) ? Notification.permission : "unsupported"; }
+async function afNotifEnable(){ if(!("Notification" in window)) return "unsupported";
+  try{ return await Notification.requestPermission(); }catch(e){ return Notification.permission; } }
+function afFire(e){ if(afNotifState() !== "granted") return;
+  const title = (e.icon ? e.icon + " " : "") + (e.name || e.title || "PharmTemp");
+  const body = e.ns || e.line || e.head || "";
+  try{ new Notification(title, { body, tag: "pt-" + (e.name || e.title || "x"), renotify: true, lang: "th" }); }catch(err){} }
+
+// ---- แถบล่าง (badge จำนวนตู้ผิดปกติ) ----
+function afAbnormalCount(){ let n = 0; const c = AF.prev || {}; Object.keys(c).forEach(k => { if(c[k].key !== "ok") n++; }); return n; }
+function afBadge(){ const b = document.getElementById("bnbadge"); if(!b) return;
+  const n = afAbnormalCount(); b.textContent = n ? (n > 9 ? "9+" : String(n)) : ""; b.style.display = n ? "" : "none"; }
+function setActiveNav(){ document.querySelectorAll(".bn").forEach(b => b.classList.toggle("on", b.dataset.v === (typeof view !== "undefined" ? view : "list"))); afBadge(); }
+
+// ---- ส่วนแสดงฟีด (render() เรียกเมื่อ view === 'alerts') ----
+function af2(n){ return (n < 10 ? "0" : "") + n; }
+function afHM(ms){ const d = new Date(ms); return af2(d.getHours()) + ":" + af2(d.getMinutes()); }
+function afDayKey(ms){ const d = new Date(ms); return d.getFullYear() + "-" + (d.getMonth()+1) + "-" + d.getDate(); }
+function afDayLabel(ms){ const d = new Date(ms);
+  if(afDayKey(ms) === afDayKey(Date.now())) return "วันนี้";
+  if(afDayKey(ms) === afDayKey(Date.now() - 86400000)) return "เมื่อวาน";
+  return d.getDate() + " " + THM[d.getMonth()]; }
+function afBubble(e){ const cls = e.type === "recover" ? "ok" : (e.type === "offline" ? "off" : (e.kind || "oor"));
+  const head = e.head || e.title || e.name || "แจ้งเตือน";                 // รองรับรายการรูปแบบเก่า (title/line/sub)
+  const body = e.body || [e.line, e.sub].filter(Boolean).join("\n");
+  return '<div class="af-msg ' + cls + '"><div class="af-ava">' + (e.icon || "🔔") + '</div><div class="af-bub">' +
+    '<div class="af-h">' + esc(head) + '</div>' +
+    (body ? '<div class="af-b">' + esc(body) + '</div>' : '') +
+    '<div class="af-tm">' + afHM(e.ts) + '</div></div></div>'; }
+
+function afSection(){
+  afLoad();
+  const perm = afNotifState(), n = afAbnormalCount();
+  const enableChip = perm === "granted" ? "" :
+    '<button class="af-enable" id="afenable" type="button">🔔 ' +
+    (perm === "denied" ? "แจ้งเตือนถูกบล็อก — เปิดที่ตั้งค่าเบราว์เซอร์" : "เปิดแจ้งเตือนบนเครื่องนี้") + '</button>';
+  const head = '<div class="af-head"><div class="af-ttl">แจ้งเตือน<span class="af-sub">' +
+    (n ? n + " ตู้ผิดปกติตอนนี้" : "ทุกตู้ปกติ") + '</span></div>' +
+    (AF.feed.length ? '<button class="af-clear" id="afclear" type="button">ล้างประวัติ</button>' : '') + '</div>';
+  let body;
+  if(!AF.feed.length) body = '<div class="af-empty"><div class="af-eico">🔔</div>ยังไม่มีแจ้งเตือน' +
+    '<small>เมื่อมีตู้หลุดช่วง หรือขาดการติดต่อ ข้อความจะขึ้นที่นี่</small></div>';
+  else { let h = "", lastDay = "";
+    AF.feed.forEach(e => { const dk = afDayKey(e.ts); if(dk !== lastDay){ h += '<div class="af-day"><span>' + afDayLabel(e.ts) + '</span></div>'; lastDay = dk; }
+      h += e.sys ? '<div class="af-sys">' + esc(e.line) + '</div>' : afBubble(e); });
+    body = '<div class="af-feed" id="affeed">' + h + '</div>'; }
+  return '<div class="af-wrap">' + head + enableChip + body + '</div>';
+}
+
+// ผูกปุ่มในหน้าแจ้งเตือน (render() เรียกหลังวาด)
+function afWire(){
+  const en = document.getElementById("afenable");
+  if(en) en.onclick = async () => {
+    if(typeof fcmReady === "function" && fcmReady()){
+      const r = await fcmEnable();
+      if(r.ok) afFire({ icon:"🔔", name:"เปิดแจ้งเตือนมือถือแล้ว", ns:"จะเด้งแม้ปิดแอพ" });
+      else if(r.why === "denied") alert("เบราว์เซอร์บล็อกการแจ้งเตือนไว้ — เปิดที่ตั้งค่าเว็บไซต์");
+      render(); return;
+    }
+    const p = await afNotifEnable();
+    if(p === "granted") afFire({ icon:"🔔", type:"info", title:"เปิดแจ้งเตือนแล้ว", line:"จะเด้งเมื่อมีตู้ผิดปกติ (ขณะเปิดเว็บ)", sub:"" });
+    render(); };
+  const cl = document.getElementById("afclear");
+  if(cl) cl.onclick = () => confirmDialog("ล้างประวัติแจ้งเตือน", "ลบข้อความแจ้งเตือนทั้งหมดในเครื่องนี้?",
+    () => { AF.feed = []; afSaveFeed(); render(); }, "ล้าง", "danger");
+  const f = document.getElementById("affeed"); if(f) f.scrollTop = f.scrollHeight;   // เลื่อนไปข้อความล่าสุด
+}
