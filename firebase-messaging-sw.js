@@ -25,6 +25,27 @@ firebase.messaging().onBackgroundMessage(payload => {
   });
 });
 
+// fetch handler: Chrome บน Android แสดงกล่องติดตั้งแอปเฉพาะเว็บที่ SW มี fetch handler (ว่างเปล่าไม่นับ)
+// ยุ่งเฉพาะการเปิดหน้า (navigate) — ไม่แคชอะไร (หน้าเว็บต้องสดเสมอ) แค่ไม่มีเน็ตก็บอกแทนหน้าไดโนเสาร์
+// คำขออื่น (JSONP ชีต, รูป, สคริปต์) ไม่ผ่านที่นี่เลย
+const OFFLINE_HTML = '<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<title>PharmTemp — ไม่มีอินเทอร์เน็ต</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;' +
+  'background:#e9eef1;color:#16222b;text-align:center;padding:24px;box-sizing:border-box}@media (prefers-color-scheme:dark){body{background:#0f1720;color:#e6edf1}}' +
+  'h1{font-size:20px;margin:0 0 8px}p{margin:0 0 18px;opacity:.75;line-height:1.6}button{background:#0d8f9e;color:#fff;border:0;border-radius:10px;' +
+  'padding:11px 22px;font-size:15px;font-weight:600}</style></head><body><div><h1>ไม่มีอินเทอร์เน็ต</h1>' +
+  '<p>PharmTemp ต้องต่อเน็ตเพื่อดูอุณหภูมิล่าสุด<br>ต่อ WiFi / เน็ตมือถือแล้วกดลองใหม่</p>' +
+  '<button onclick="location.reload()">ลองใหม่</button></div></body></html>';
+self.addEventListener("activate", e => {
+  if(self.registration.navigationPreload) e.waitUntil(self.registration.navigationPreload.enable());
+});
+self.addEventListener("fetch", e => {
+  if(e.request.mode !== "navigate") return;
+  e.respondWith((async () => {
+    try{ return (await e.preloadResponse) || await fetch(e.request); }
+    catch(err){ return new Response(OFFLINE_HTML, { headers:{ "Content-Type":"text/html; charset=utf-8" } }); }
+  })());
+});
+
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const raw = (e.notification.data && e.notification.data.link) || "./index.html";

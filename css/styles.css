@@ -683,6 +683,19 @@ select.si{cursor:pointer}
   .ntfr select{order:3;flex-basis:100%}
 }
 
+/* ===== แถบ "ติดตั้งเป็นแอป" (มือถือ) + ป๊อปอัปวิธีติดตั้ง ===== */
+.instbar{display:flex;align-items:center;gap:6px 10px;margin:0 0 12px;padding:9px 8px 9px 14px;border-radius:12px;background:var(--accent-soft);color:var(--ink);font-size:13px;line-height:1.5}
+.instbar>svg{flex:0 0 auto;width:20px;height:20px;color:var(--accent)}
+.instmsg{flex:1;min-width:0}
+.instmsg b{font-weight:700;color:var(--accent)}
+.instbar .btn{flex:0 0 auto;white-space:nowrap}
+.instx{flex:0 0 auto;width:30px;height:30px;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;border-radius:8px}
+.instx:hover{color:var(--ink);background:var(--surface)}
+.inststeps{margin:4px 0 18px;padding-left:22px;font-size:14px;line-height:1.6}
+.inststeps li{margin:0 0 9px}
+.inststeps svg{width:17px;height:17px;vertical-align:-3px;color:var(--accent)}
+.inststeps small{display:block;color:var(--muted);font-size:12px}
+
 /* ===== สีฟ้า (อุณหภูมิต่ำ) เพิ่มสำหรับฟีดแจ้งเตือน ===== */
 :root{ --cold:#2563c9; --cold-soft:#d9e6fb; }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){ --cold:#5a9bf0; --cold-soft:#15243c; }}
