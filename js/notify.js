@@ -43,22 +43,24 @@ function ntfBanner(){
   const offCh = [];
   if(!n.push) offCh.push({ lab: "เว็บ/มือถือ", until: n.pushUntil });
   if(!n.line) offCh.push({ lab: "LINE", until: n.lineUntil });
-  const anyOff = offCh.length > 0;
+  const anyOff = offCh.length > 0, allOff = !n.line && !n.push;   // แดงเฉพาะปิดครบทุกช่อง · ปิดบางช่อง (อีกช่องยังเปิด) = เหลือง
   if(btn){
-    btn.innerHTML = anyOff ? NT_BELL_OFF : NT_BELL;
-    btn.classList.toggle("ntfoff", anyOff);
-    btn.classList.toggle("ntfpart", !anyOff && muted.length > 0);
-    btn.title = anyOff ? "ปิดการแจ้งเตือน " + offCh.map(c => c.lab).join(" + ") + " อยู่"
+    btn.innerHTML = allOff ? NT_BELL_OFF : NT_BELL;
+    btn.classList.toggle("ntfoff", allOff);
+    btn.classList.toggle("ntfpart", !allOff && (anyOff || muted.length > 0));
+    btn.title = allOff ? "ปิดการแจ้งเตือนทุกช่องอยู่"
+              : anyOff ? "ปิดการแจ้งเตือน " + offCh.map(c => c.lab).join(" + ") + " อยู่ (ช่องอื่นยังเปิด)"
               : muted.length ? "การแจ้งเตือน — ปิดอยู่ " + muted.length + " ตู้" : "การแจ้งเตือน";
   }
   if(!bar) return;
   let html = "";
-  if(anyOff) html = '<span><b>🔕 ปิดการแจ้งเตือน ' +
-    offCh.map(c => esc(c.lab) + " " + ntfUntil(c.until)).join(" · ") + '</b> · ไฟ/เสียงที่เครื่องและหน้าเว็บยังเตือนตามปกติ</span>';
+  // แถบแดง = ปิดครบทุกช่อง (ไม่มีแจ้งเตือนเลย ต้องเตือน) · แถบเหลือง = mute รายตู้ (กันลืม)
+  // ปิดช่องเดียว (อีกช่องยังเปิด) = ไม่โชว์แถบ (รก) — มีจุดเหลืองที่กระดิ่งพอแล้ว
+  if(allOff) html = '<span><b>🔕 ปิดการแจ้งเตือนทุกช่องอยู่</b> · ไฟ/เสียงที่เครื่องและแชทหน้าเว็บยังเตือนตามปกติ</span>';
   else if(muted.length) html = '<span><b>🔕 ปิดการแจ้งเตือน ' + muted.length + ' ตู้:</b> ' +
     muted.map(d => esc(d.name) + ' (' + ntfUntil(n.mute[d.id]) + ')').join(", ") + '</span>';
   bar.innerHTML = html ? html + '<span class="ntfgo">ตั้งค่า ›</span>' : "";
-  bar.className = "ntfbar" + (anyOff ? " all" : "");
+  bar.className = "ntfbar" + (allOff ? " all" : "");
   bar.style.display = html ? "" : "none";
 }
 

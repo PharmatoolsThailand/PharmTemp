@@ -2,14 +2,16 @@
    อ่านสถานะจากข้อมูลเดิมของ dashboard (connInfo/stat/last) ไม่ดึงซ้ำ · เก็บฟีด+สถานะก่อนหน้าใน localStorage
    afScan() ถูกเรียกจาก applyLive() ทุกครั้งที่ได้ค่าสด -> เทียบการเปลี่ยนสถานะ -> ขึ้น bubble + เด้งเตือน */
 
-const AF = { feed: [], prev: {}, booted: false, armAt: 0, _loaded: false, loading: false };
+const AF = { feed: [], prev: {}, booted: false, armAt: 0, _loaded: false, loading: false, toBottom: false, seen: 0, seenInit: false };
 const AF_MAX = 300;
-const AF_LS = { feed: "pt_af_feed", prev: "pt_af_prev" };
+const AF_LS = { feed: "pt_af_feed", prev: "pt_af_prev", seen: "pt_af_seen" };
 
 function afLoad(){
   if(AF._loaded) return; AF._loaded = true;
   try{ AF.feed = JSON.parse(localStorage.getItem(AF_LS.feed) || "[]") || []; }catch(e){ AF.feed = []; }
   try{ AF.prev = JSON.parse(localStorage.getItem(AF_LS.prev) || "null") || {}; }catch(e){ AF.prev = {}; }
+  // "อ่านถึง" = ts ของข้อความล่าสุดที่เห็นแล้ว -> badge นับเฉพาะที่ใหม่กว่านี้ (unread) · ครั้งแรกสุด (ไม่มีค่า) = ถือว่าประวัติเดิมอ่านแล้ว
+  try{ const s = localStorage.getItem(AF_LS.seen); AF.seenInit = (s != null); AF.seen = +s || 0; }catch(e){ AF.seenInit = false; AF.seen = 0; }
   // ล้างรายการรูปแบบเก่า (เซฟก่อนเปลี่ยนเป็นข้อความเต็ม — ไม่มี head/body ให้แสดงเต็มได้) เหลือเฉพาะข้อความเต็ม
   const before = AF.feed.length;
   AF.feed = AF.feed.filter(e => e.sys || e.head);
@@ -18,6 +20,11 @@ function afLoad(){
 }
 function afSaveFeed(){ try{ localStorage.setItem(AF_LS.feed, JSON.stringify(AF.feed)); }catch(e){} }
 function afSavePrev(){ try{ localStorage.setItem(AF_LS.prev, JSON.stringify(AF.prev)); }catch(e){} }
+function afSaveSeen(){ try{ localStorage.setItem(AF_LS.seen, String(AF.seen || 0)); }catch(e){} }
+// unread = ข้อความที่ ts ใหม่กว่า "อ่านถึง"
+function afUnread(){ const s = AF.seen || 0; return (AF.feed || []).reduce((n, e) => n + ((+e.ts || 0) > s ? 1 : 0), 0); }
+function afMarkSeen(){ let mx = AF.seen || 0; (AF.feed || []).forEach(e => { const t = +e.ts || 0; if(t > mx) mx = t; });
+  if(mx !== AF.seen || !AF.seenInit){ AF.seen = mx; AF.seenInit = true; afSaveSeen(); } }
 
 const AF_KTH = { hot:"อุณหภูมิสูง", cold:"อุณหภูมิต่ำ", oor:"อุณหภูมิหลุดช่วง" };
 const AF_KIC = { hot:"🔥", cold:"🧊", oor:"⚠️" };
@@ -122,14 +129,20 @@ function afParseServer(list){
 // state ส่ง alerts มาทุกรอบ -> เอาเข้าแชท (แหล่งจริงเดียว · ไม่ยิงคำขอเพิ่ม)
 function afIngest(list){
   if(!afServerMode() || !Array.isArray(list)) return;
+  afLoad();
   AF.feed = afParseServer(list); afSaveFeed();
-  if(typeof view !== "undefined" && view === "alerts" && typeof render === "function") render();
+  const viewing = (typeof view !== "undefined" && view === "alerts");
+  if(!AF.seenInit || viewing) afMarkSeen();        // ครั้งแรก = ประวัติเดิมอ่านแล้ว · กำลังเปิดดู = อ่านทันที
+  try{ afBadge(); }catch(e){}
+  if(viewing && typeof render === "function") render();
 }
 // เข้าหน้าแชท: โชว์ตัวโหลดกลางจอ + ดึงค่าสด(รวม log แจ้งเตือน)ทันที
 function afRefreshNow(){
-  AF.loading = true;
+  AF.loading = true; AF.toBottom = true;              // เข้าหน้าแชท -> เลื่อนไปข้อความล่าสุด (คงไว้จนโหลดเสร็จ ค่อยปล่อย)
   try{ if(typeof view !== "undefined" && view === "alerts" && typeof render === "function") render(); }catch(e){}
-  const done = () => { AF.loading = false; try{ if(typeof view !== "undefined" && view === "alerts" && typeof render === "function") render(); }catch(e){} };
+  const done = () => { AF.loading = false;
+    try{ if(typeof view !== "undefined" && view === "alerts" && typeof render === "function") render(); }catch(e){}
+    AF.toBottom = false; };                           // ปล่อยหลังวาดรอบสุดท้าย -> refresh เบื้องหลังจะไม่ดึงหน้ากลับมาล่างสุดอีก
   try{ if(typeof tickLive === "function"){ const p = tickLive(); if(p && p.finally) p.finally(done); else done(); } else done(); }
   catch(e){ done(); }
 }
@@ -178,7 +191,8 @@ function afFire(e){ if(afNotifState() !== "granted") return;
 // ---- แถบล่าง (badge จำนวนตู้ผิดปกติ) ----
 function afAbnormalCount(){ let n = 0; const c = AF.prev || {}; Object.keys(c).forEach(k => { if(c[k].key !== "ok") n++; }); return n; }
 function afBadge(){ const b = document.getElementById("bnbadge"); if(!b) return;
-  const n = afAbnormalCount(); b.textContent = n ? (n > 9 ? "9+" : String(n)) : ""; b.style.display = n ? "" : "none"; }
+  if(typeof view !== "undefined" && view === "alerts") afMarkSeen();     // กำลังดูหน้าแชท = อ่านแล้ว -> badge เคลียร์
+  const n = afUnread(); b.textContent = n ? (n > 9 ? "9+" : String(n)) : ""; b.style.display = n ? "" : "none"; }
 function setActiveNav(){ document.querySelectorAll(".bn").forEach(b => b.classList.toggle("on", b.dataset.v === (typeof view !== "undefined" ? view : "list"))); afBadge(); }
 
 // ---- ส่วนแสดงฟีด (render() เรียกเมื่อ view === 'alerts') ----
@@ -234,5 +248,7 @@ function afWire(){
   const cl = document.getElementById("afclear");
   if(cl) cl.onclick = () => confirmDialog("ล้างประวัติแจ้งเตือน", "ลบข้อความแจ้งเตือนทั้งหมดในเครื่องนี้?",
     () => { AF.feed = []; afSaveFeed(); render(); }, "ล้าง", "danger");
-  const f = document.getElementById("affeed"); if(f) f.scrollTop = f.scrollHeight;   // เลื่อนไปข้อความล่าสุด
+  const f = document.getElementById("affeed");                                       // เลื่อนไปข้อความล่าสุด (เฉพาะตอนเพิ่งเข้าหน้า)
+  if(f && AF.toBottom){ f.scrollTop = f.scrollHeight;                                 // เผื่อ feed เป็นตัวเลื่อนเอง
+    try{ window.scrollTo(0, document.documentElement.scrollHeight); }catch(e){ try{ window.scrollTo(0, document.body.scrollHeight); }catch(e2){} } }  // ฟีดอยู่ใน flow ปกติ -> หน้าเลื่อนทั้งหน้า
 }
