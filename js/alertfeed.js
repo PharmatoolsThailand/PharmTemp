@@ -2,9 +2,9 @@
    อ่านสถานะจากข้อมูลเดิมของ dashboard (connInfo/stat/last) ไม่ดึงซ้ำ · เก็บฟีด+สถานะก่อนหน้าใน localStorage
    afScan() ถูกเรียกจาก applyLive() ทุกครั้งที่ได้ค่าสด -> เทียบการเปลี่ยนสถานะ -> ขึ้น bubble + เด้งเตือน */
 
-const AF = { feed: [], prev: {}, booted: false, armAt: 0, _loaded: false, loading: false, toBottom: false, seen: 0, seenInit: false };
+const AF = { feed: [], prev: {}, booted: false, armAt: 0, _loaded: false, loading: false, toBottom: false, seen: 0, seenInit: false, fired: 0 };
 const AF_MAX = 300;
-const AF_LS = { feed: "pt_af_feed", prev: "pt_af_prev", seen: "pt_af_seen" };
+const AF_LS = { feed: "pt_af_feed", prev: "pt_af_prev", seen: "pt_af_seen", fired: "pt_af_fired" };
 
 function afLoad(){
   if(AF._loaded) return; AF._loaded = true;
@@ -12,6 +12,7 @@ function afLoad(){
   try{ AF.prev = JSON.parse(localStorage.getItem(AF_LS.prev) || "null") || {}; }catch(e){ AF.prev = {}; }
   // "อ่านถึง" = ts ของข้อความล่าสุดที่เห็นแล้ว -> badge นับเฉพาะที่ใหม่กว่านี้ (unread) · ครั้งแรกสุด (ไม่มีค่า) = ถือว่าประวัติเดิมอ่านแล้ว
   try{ const s = localStorage.getItem(AF_LS.seen); AF.seenInit = (s != null); AF.seen = +s || 0; }catch(e){ AF.seenInit = false; AF.seen = 0; }
+  try{ AF.fired = +localStorage.getItem(AF_LS.fired) || 0; }catch(e){ AF.fired = 0; }   // "เด้งถึง" ts ล่าสุดที่เคยเด้งแล้ว
   // ล้างรายการรูปแบบเก่า (เซฟก่อนเปลี่ยนเป็นข้อความเต็ม — ไม่มี head/body ให้แสดงเต็มได้) เหลือเฉพาะข้อความเต็ม
   const before = AF.feed.length;
   AF.feed = AF.feed.filter(e => e.sys || e.head);
@@ -126,11 +127,31 @@ function afParseServer(list){
   return (list || []).map((a,i) => { const ts = +a.ts || Date.now(); const e = afParseText(a.text, ts); e.id = "s" + ts + "_" + i; return e; })
                      .filter(e => e.head);
 }
+// เครื่องนี้ลงทะเบียน FCM แล้วหรือยัง — ถ้าลงแล้ว server ยิง push ให้เอง ไม่ต้องเด้งซ้ำจากหน้าเว็บ
+function afHasPush(){ try{ return !!localStorage.getItem("pt_fcm_token"); }catch(e){ return false; } }
+
+// โหมด server: เด้งแจ้งเตือนจาก "ข้อความจริงใน log" เท่านั้น -> สิ่งที่เด้งกับสิ่งที่อยู่ในแชทเป็นข้อความเดียวกันเสมอ
+function afNotifyServer(fresh){
+  let mx = 0; fresh.forEach(e => { const t = +e.ts || 0; if(t > mx) mx = t; });
+  if(!mx) return;
+  const first = !AF.fired;                       // ครั้งแรกสุด: ตั้งหมุดเฉย ๆ ไม่เด้งประวัติเดิมย้อนหลัง
+  if(!first && AF.seenInit && Date.now() >= AF.armAt && !afHasPush() && afNotifState() === "granted"){
+    fresh.filter(e => (+e.ts || 0) > AF.fired)
+         .forEach(e => { try{
+           const n = new Notification(e.head, { body: e.body || "", tag: "pt-" + e.id, lang: "th" });
+           n.onclick = () => { try{ window.focus(); }catch(err){} afGoChat(); try{ n.close(); }catch(err){} };
+         }catch(err){} });
+  }
+  AF.fired = mx; try{ localStorage.setItem(AF_LS.fired, String(mx)); }catch(e){}
+}
+
 // state ส่ง alerts มาทุกรอบ -> เอาเข้าแชท (แหล่งจริงเดียว · ไม่ยิงคำขอเพิ่ม)
 function afIngest(list){
   if(!afServerMode() || !Array.isArray(list)) return;
   afLoad();
-  AF.feed = afParseServer(list); afSaveFeed();
+  const fresh = afParseServer(list);
+  try{ afNotifyServer(fresh); }catch(e){}
+  AF.feed = fresh; afSaveFeed();
   const viewing = (typeof view !== "undefined" && view === "alerts");
   if(!AF.seenInit || viewing) afMarkSeen();        // ครั้งแรก = ประวัติเดิมอ่านแล้ว · กำลังเปิดดู = อ่านทันที
   try{ afBadge(); }catch(e){}
@@ -168,9 +189,10 @@ function afScan(){
       }
     } else {
       const ev = afDiff(curr);        // เทียบการเปลี่ยนสถานะจากค่าสด
-      if(ev.length){
-        if(!server) afPush(ev);       // โหมดเดิม: ขึ้น bubble ที่ประกอบเอง · โหมด server: ฟีดมาจาก log จริง
-        if(Date.now() >= AF.armAt) ev.forEach(afFire);   // แจ้งเตือนเบราว์เซอร์ (ทั้งสองโหมด) เมื่อสถานะเปลี่ยน
+      // โหมด server: ไม่เด้งจากค่าสด — เกณฑ์หน้าเว็บ (ONLINE_MS) หลวมกว่า server (SILENT_MIN) จะได้ "เตือนแต่ไม่มีข้อความในแชท"
+      if(ev.length && !server){
+        afPush(ev);
+        if(Date.now() >= AF.armAt) ev.forEach(afFire);
       }
     }
     AF.booted = true; AF.prev = curr; afSavePrev();
@@ -183,10 +205,19 @@ function afScan(){
 function afNotifState(){ return ("Notification" in window) ? Notification.permission : "unsupported"; }
 async function afNotifEnable(){ if(!("Notification" in window)) return "unsupported";
   try{ return await Notification.requestPermission(); }catch(e){ return Notification.permission; } }
+function afGoChat(){                      // สลับไปหน้าแชท (ใช้ร่วมกับ service worker ตอนกดแจ้งเตือน)
+  if(typeof view !== "undefined") view = "alerts";
+  try{ setActiveNav(); }catch(e){}
+  try{ render(); }catch(e){}
+  try{ afRefreshNow(); }catch(e){} }
+
 function afFire(e){ if(afNotifState() !== "granted") return;
   const title = (e.icon ? e.icon + " " : "") + (e.name || e.title || "PharmTemp");
   const body = e.ns || e.line || e.head || "";
-  try{ new Notification(title, { body, tag: "pt-" + (e.name || e.title || "x"), renotify: true, lang: "th" }); }catch(err){} }
+  try{
+    const n = new Notification(title, { body, tag: "pt-" + (e.name || e.title || "x"), renotify: true, lang: "th" });
+    n.onclick = () => { try{ window.focus(); }catch(err){} afGoChat(); try{ n.close(); }catch(err){} };
+  }catch(err){} }
 
 // ---- แถบล่าง (badge จำนวนตู้ผิดปกติ) ----
 function afAbnormalCount(){ let n = 0; const c = AF.prev || {}; Object.keys(c).forEach(k => { if(c[k].key !== "ok") n++; }); return n; }
