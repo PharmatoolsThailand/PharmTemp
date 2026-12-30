@@ -1,9 +1,10 @@
-/* notify.js — ปุ่ม 🔔 ตั้งค่าการแจ้งเตือน LINE
-   · เปิด/ปิดทั้งระบบ (ปิดชั่วคราว 1/4/12/24 ชม. แล้วเปิดเอง หรือจนกว่าจะเปิดเอง)
+/* notify.js — ปุ่ม 🔔 ตั้งค่าการแจ้งเตือน (2 ช่องอิสระ)
+   · เปิด/ปิดแยกช่อง: 📱 เว็บ/มือถือ (Push, ไม่มีลิมิต) · 💬 LINE (มีลิมิตรายเดือน)
+     — ปิดชั่วคราว 1/4/12/24 ชม. แล้วเปิดเอง หรือจนกว่าจะเปิดเอง
    · ปิดเฉพาะบางตู้ (ตู้ที่กำลังซ่อม/ย้าย/ละลายน้ำแข็ง)
    · ข้อความแบบเต็ม / แบบย่อ (3 บรรทัด + ลิงก์เปิดหน้าตู้นั้นในเว็บ — เหมาะเมื่อมีหลายตู้)
    ค่าเก็บในชีต (AppState 'notify') ผ่าน action=notify — ต้องใช้รหัสสั่งงาน (CMD_KEY) เหมือนการสั่งเครื่อง
-   ปิดเฉพาะ LINE: ไฟ LED / เสียงที่เครื่อง และหน้าเว็บนี้ยังเตือนตามปกติ */
+   ปิดช่องแจ้งเตือน: ไฟ LED / เสียงที่เครื่อง และแชทในหน้าเว็บนี้ยังเตือนตามปกติ */
 
 const NT_DUR = [1, 4, 12, 24, 0];                     // ชั่วโมง · 0 = จนกว่าจะเปิดเอง
 const ntDurLab = h => h ? h + " ชม." : "จนกว่าจะเปิดเอง";
@@ -12,11 +13,18 @@ const NT_BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 const NT_BELL_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg>';
 
 // ค่าที่มีผล "ตอนนี้" (หมดเวลาแล้ว = เปิด แม้ server ยังไม่ได้เคลียร์ — server ก็ตัดสินแบบเดียวกัน)
+// 2 ช่องอิสระ line / push · ค่าเก่า {on,until} อ่านเป็นช่อง LINE, push ตั้งต้นเปิด
+function ntfChan(on, until, now){
+  const c = { on: (on === 0 || on === "0") ? 0 : 1, until: +until || 0 };
+  if(!c.on && c.until && c.until <= now){ c.on = 1; c.until = 0; }
+  if(c.on) c.until = 0;
+  return c;
+}
 function ntfCur(){
   const o = PTNOTIFY || {}, now = Date.now();
-  const n = { on: (o.on === 0 || o.on === "0") ? 0 : 1, until: +o.until || 0, short: +o.short ? 1 : 0, mute: {} };
-  if(!n.on && n.until && n.until <= now){ n.on = 1; n.until = 0; }
-  if(n.on) n.until = 0;
+  const ln = ntfChan(o.line != null ? o.line : o.on, o.lineUntil != null ? o.lineUntil : o.until, now);
+  const pu = ntfChan(o.push != null ? o.push : 1, o.pushUntil, now);
+  const n = { line: ln.on, lineUntil: ln.until, push: pu.on, pushUntil: pu.until, short: +o.short ? 1 : 0, mute: {} };
   Object.keys(o.mute || {}).forEach(k => { const u = +o.mute[k] || 0; if(u === 0 || u > now) n.mute[k] = u; });
   return n;
 }
@@ -32,19 +40,25 @@ function ntfMuted(d){ return !!(d && d.id && ntfCur().mute[d.id] != null); }
 function ntfBanner(){
   const n = ntfCur(), btn = document.getElementById("ntfbtn"), bar = document.getElementById("ntfbar");
   const muted = FRIDGES.filter(d => d.id && n.mute[d.id] != null);
+  const offCh = [];
+  if(!n.push) offCh.push({ lab: "เว็บ/มือถือ", until: n.pushUntil });
+  if(!n.line) offCh.push({ lab: "LINE", until: n.lineUntil });
+  const anyOff = offCh.length > 0;
   if(btn){
-    btn.innerHTML = n.on ? NT_BELL : NT_BELL_OFF;
-    btn.classList.toggle("ntfoff", !n.on);
-    btn.classList.toggle("ntfpart", !!n.on && muted.length > 0);
-    btn.title = !n.on ? "ปิดการแจ้งเตือน LINE อยู่" : muted.length ? "การแจ้งเตือน LINE — ปิดอยู่ " + muted.length + " ตู้" : "การแจ้งเตือน LINE";
+    btn.innerHTML = anyOff ? NT_BELL_OFF : NT_BELL;
+    btn.classList.toggle("ntfoff", anyOff);
+    btn.classList.toggle("ntfpart", !anyOff && muted.length > 0);
+    btn.title = anyOff ? "ปิดการแจ้งเตือน " + offCh.map(c => c.lab).join(" + ") + " อยู่"
+              : muted.length ? "การแจ้งเตือน — ปิดอยู่ " + muted.length + " ตู้" : "การแจ้งเตือน";
   }
   if(!bar) return;
   let html = "";
-  if(!n.on) html = '<span><b>🔕 ปิดการแจ้งเตือน LINE ทั้งหมดอยู่</b> ' + ntfUntil(n.until) + ' · ไฟ/เสียงที่เครื่องและหน้าเว็บยังเตือนตามปกติ</span>';
-  else if(muted.length) html = '<span><b>🔕 ปิดการแจ้งเตือน LINE ' + muted.length + ' ตู้:</b> ' +
+  if(anyOff) html = '<span><b>🔕 ปิดการแจ้งเตือน ' +
+    offCh.map(c => esc(c.lab) + " " + ntfUntil(c.until)).join(" · ") + '</b> · ไฟ/เสียงที่เครื่องและหน้าเว็บยังเตือนตามปกติ</span>';
+  else if(muted.length) html = '<span><b>🔕 ปิดการแจ้งเตือน ' + muted.length + ' ตู้:</b> ' +
     muted.map(d => esc(d.name) + ' (' + ntfUntil(n.mute[d.id]) + ')').join(", ") + '</span>';
   bar.innerHTML = html ? html + '<span class="ntfgo">ตั้งค่า ›</span>' : "";
-  bar.className = "ntfbar" + (!n.on ? " all" : "");
+  bar.className = "ntfbar" + (anyOff ? " all" : "");
   bar.style.display = html ? "" : "none";
 }
 
@@ -61,8 +75,8 @@ function ntfPreview(d, short){
 function ntfPop(){
   let p = document.getElementById("ntpop"); if(p) return p;
   p = document.createElement("div"); p.className = "npop"; p.id = "ntpop";
-  p.setAttribute("role", "dialog"); p.setAttribute("aria-modal", "true"); p.setAttribute("aria-label", "การแจ้งเตือน LINE");
-  p.innerHTML = '<div class="setcard dccard"><div class="sethd"><b>🔔 การแจ้งเตือน LINE</b><button class="rx" id="ntclose" aria-label="ปิด" type="button">×</button></div>' +
+  p.setAttribute("role", "dialog"); p.setAttribute("aria-modal", "true"); p.setAttribute("aria-label", "การแจ้งเตือน");
+  p.innerHTML = '<div class="setcard dccard"><div class="sethd"><b>🔔 การแจ้งเตือน</b><button class="rx" id="ntclose" aria-label="ปิด" type="button">×</button></div>' +
     '<div class="dcbody" id="ntbody"></div>' +
     '<div class="setfoot"><span class="dcmsg" id="ntmsg"></span>' +
     '<button class="btn" id="ntcancel" type="button">ยกเลิก</button><button class="btn pri" id="ntsave" type="button">💾 บันทึก</button></div></div>';
@@ -72,9 +86,9 @@ function ntfPop(){
 
 function openNotify(){
   const pop = ntfPop(), body = pop.querySelector("#ntbody"), cur = ntfCur();
-  const paired = FRIDGES.filter(d => d.id), can = PTCAPS.indexOf("notify") >= 0;
-  // v.off: null = คงเวลาเดิม | ชั่วโมงที่เลือกใหม่ · fm[dev].dur: null = คงเวลาเดิม | ชั่วโมงที่เลือกใหม่
-  const v = { on: cur.on, off: null, short: cur.short }, fm = {};
+  const paired = FRIDGES.filter(d => d.id), can = PTCAPS.indexOf("pushch") >= 0;
+  // v[ch]Off: null = คงเวลาเดิม | ชั่วโมงที่เลือกปิดใหม่ · fm[dev].dur: เช่นเดียวกัน
+  const v = { line: cur.line, lineOff: null, push: cur.push, pushOff: null, short: cur.short }, fm = {};
   paired.forEach(d => { fm[d.id] = { muted: cur.mute[d.id] != null, dur: null }; });
   let busy = false;
 
@@ -82,7 +96,7 @@ function openNotify(){
     ' role="switch" aria-checked="' + (on ? 'true' : 'false') + '"><i></i><span>' + lab + '</span></button>';
   const nChanges = () => {
     let n = 0;
-    if(v.on !== cur.on || (!v.on && v.off != null)) n++;
+    ["line", "push"].forEach(k => { if(v[k] !== cur[k] || (!v[k] && v[k + "Off"] != null)) n++; });
     if(v.short !== cur.short) n++;
     paired.forEach(d => { const f = fm[d.id]; if(f.muted !== (cur.mute[d.id] != null) || (f.muted && f.dur != null)) n++; });
     return n;
@@ -99,17 +113,25 @@ function openNotify(){
           (had ? '<option value=""' + (f.dur == null ? ' selected' : '') + '>คงเดิม (' + ntfUntil(cur.mute[d.id]) + ')</option>' : '') +
           NT_DUR.map(h => '<option value="' + h + '"' + (f.dur === h ? ' selected' : '') + '>ปิด ' + ntDurLab(h) + '</option>').join("") + '</select>' : '') +
         tog(!f.muted, f.muted ? 'ปิด' : 'เปิด', 'data-a="dev" data-dev="' + esc(d.id) + '"') + '</div>'; };
+    // การ์ดช่องแจ้งเตือน (Push / LINE) — toggle + ชิปตั้งเวลาปิด
+    const chanSec = (key, icon, name, hint) => {
+      const on = !!v[key], off = v[key + "Off"], curOn = cur[key], curUntil = cur[key + "Until"];
+      return '<section class="dcsec"><h4><span>' + icon + ' ' + name + '</span><em class="dcnow">ตอนนี้: ' +
+          (curOn ? 'เปิด' : 'ปิด ' + ntfUntil(curUntil)) + '</em></h4>' +
+          '<div class="dcex">' + hint + '</div>' +
+          '<div class="dcrowt">' + tog(on, on ? 'เปิดการแจ้งเตือน' : 'ปิดการแจ้งเตือน', 'data-a="ch" data-ch="' + key + '"') + '</div>' +
+          (on ? '' :
+            '<div class="dclab">ปิดนานเท่าไร</div><div class="dcchips">' + NT_DUR.map(h =>
+              '<button type="button" class="dcchip' + (off === h ? ' on' : '') + '" data-a="choff" data-ch="' + key + '" data-h="' + h + '">' + ntDurLab(h) + '</button>').join("") + '</div>' +
+            (off == null && !curOn ? '<div class="dcex">ไม่เลือก = คงเดิม (' + ntfUntil(curUntil) + ')</div>' : '') +
+            '<div class="dcex dcexw">' + (off === 0 ? '⚠️ จะปิดไปเรื่อย ๆ จนกว่าจะมีคนกลับมาเปิด — ถ้าเป็นไปได้ให้ตั้งเวลาไว้ กันลืม'
+              : 'ครบเวลาแล้วเปิดเองอัตโนมัติ และแจ้งว่ากลับมาเปิดแล้ว') + '</div>') +
+        '</section>';
+    };
     body.innerHTML =
       (can ? '' : '<div class="dcbanner">Apps Script ที่ deploy อยู่ยังเป็นรุ่นเก่า — ต้อง deploy รุ่นใหม่ก่อนจึงจะบันทึกค่าตั้งนี้ได้</div>') +
-      '<section class="dcsec"><h4><span>🔔 ส่งการแจ้งเตือนเข้า LINE</span><em class="dcnow">ตอนนี้: ' + (cur.on ? 'เปิด' : 'ปิด ' + ntfUntil(cur.until)) + '</em></h4>' +
-        '<div class="dcrowt">' + tog(!!v.on, v.on ? 'เปิดการแจ้งเตือน' : 'ปิดการแจ้งเตือน', 'data-a="on"') + '</div>' +
-        (v.on ? '' :
-          '<div class="dclab">ปิดนานเท่าไร</div><div class="dcchips">' + NT_DUR.map(h =>
-            '<button type="button" class="dcchip' + (v.off === h ? ' on' : '') + '" data-a="off" data-h="' + h + '">' + ntDurLab(h) + '</button>').join("") + '</div>' +
-          (v.off == null && !cur.on ? '<div class="dcex">ไม่เลือก = คงเดิม (' + ntfUntil(cur.until) + ')</div>' : '') +
-          '<div class="dcex dcexw">' + (v.off === 0 ? '⚠️ จะปิดไปเรื่อย ๆ จนกว่าจะมีคนกลับมาเปิด — ถ้าเป็นไปได้ให้ตั้งเวลาไว้ กันลืม'
-            : 'ครบเวลาแล้วเปิดเองอัตโนมัติ และส่ง LINE แจ้งว่ากลับมาเปิดแล้ว') + '</div>') +
-      '</section>' +
+      chanSec('push', '📱', 'เว็บ / มือถือ (Push)', 'ไม่มีลิมิตรายเดือน — แนะนำเปิดไว้เสมอ') +
+      chanSec('line', '💬', 'LINE', 'มีลิมิตข้อความต่อเดือน — ปิดได้เมื่อต้องการประหยัดโควตา') +
       '<section class="dcsec"><h4><span>✉️ รูปแบบข้อความ</span><em class="dcnow">ตอนนี้: ' + (cur.short ? 'แบบย่อ' : 'แบบเต็ม') + '</em></h4>' +
         '<div class="ntfopts">' + opt(0, 'แบบเต็ม', 'สถานที่ · ตู้ · เครื่องวัด · ช่วงเวลา · ค่าเฉลี่ย') + opt(1, 'แบบย่อ', '3 บรรทัด · กดลิงก์ดูในเว็บ') + '</div>' +
       '</section>' +
@@ -125,8 +147,8 @@ function openNotify(){
   body.onclick = e => {
     const b = e.target.closest("button"); if(!b || b.disabled || busy) return;
     const a = b.dataset.a;
-    if(a === "on"){ v.on = v.on ? 0 : 1; v.off = (!v.on && cur.on) ? 4 : null; }       // ปิดใหม่ -> ค่าเริ่ม 4 ชม.
-    else if(a === "off") v.off = +b.dataset.h;
+    if(a === "ch"){ const k = b.dataset.ch; v[k] = v[k] ? 0 : 1; v[k + "Off"] = (!v[k] && cur[k]) ? 4 : null; }  // ปิดใหม่ -> ค่าเริ่ม 4 ชม.
+    else if(a === "choff") v[b.dataset.ch + "Off"] = +b.dataset.h;
     else if(a === "short") v.short = +b.dataset.v;
     else if(a === "dev"){ const k = b.dataset.dev, f = fm[k]; f.muted = !f.muted; f.dur = (f.muted && cur.mute[k] == null) ? 4 : null; }
     else return;
@@ -140,8 +162,9 @@ function openNotify(){
   pop.querySelector("#ntsave").onclick = async () => {
     if(!can || !nChanges()) return;
     const now = Date.now(), H = 3600000;
-    const out = { on: v.on ? 1 : 0, until: 0, short: v.short ? 1 : 0, mute: {} };
-    if(!v.on) out.until = (v.off == null) ? cur.until : (v.off ? now + v.off * H : 0);
+    const out = { line: v.line ? 1 : 0, lineUntil: 0, push: v.push ? 1 : 0, pushUntil: 0, short: v.short ? 1 : 0, mute: {} };
+    if(!v.line) out.lineUntil = (v.lineOff == null) ? cur.lineUntil : (v.lineOff ? now + v.lineOff * H : 0);
+    if(!v.push) out.pushUntil = (v.pushOff == null) ? cur.pushUntil : (v.pushOff ? now + v.pushOff * H : 0);
     paired.forEach(d => { const f = fm[d.id]; if(f.muted) out.mute[d.id] = (f.dur == null) ? cur.mute[d.id] : (f.dur ? now + f.dur * H : 0); });
     Object.keys(cur.mute).forEach(k => { if(!(k in fm)) out.mute[k] = cur.mute[k]; });   // ตู้ที่ไม่ได้แสดง (ยกเลิกจับคู่ชั่วคราว) — คงไว้ ไม่ลบเงียบ
     busy = true; render();

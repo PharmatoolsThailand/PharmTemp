@@ -5,7 +5,7 @@
 let PTLIVE = {};                                  // {deviceCode: {t,s1,s2,a,avg}} ค่าปัจจุบันจาก heartbeat (a = ระดับเตือน 0/1/2)
 let PTDEV  = {};                                  // {deviceCode: {lo,hi,intv_min,...}} ค่าตั้งที่ "เครื่องใช้อยู่จริง" (ชีต Devices)
 let PTPEND = {};                                  // {deviceCode: [คำสั่ง]} คำสั่งที่ยังรอเครื่องมารับ
-let PTNOTIFY = null;                              // ค่าตั้งการแจ้งเตือน LINE {on,until,short,mute} (null = ยังไม่เคยตั้ง = เปิด/แบบเต็ม)
+let PTNOTIFY = null;                              // ค่าตั้งการแจ้งเตือน {line,lineUntil,push,pushUntil,short,mute} (null = ยังไม่เคยตั้ง = เปิดทั้ง 2 ช่อง/แบบเต็ม)
 let PTCAPS = [];                                  // ความสามารถของ Apps Script ที่ deploy อยู่ (รุ่นเก่า = [] -> ปุ่มที่ต้องใช้รุ่นใหม่ถูกปิด)
 let PTNET  = {};                                  // {deviceCode: [{from,to,c,th,dt,late,lost,n}]} ประวัติเน็ตหลุด 3 วัน (NetLog) · ไม่มี key = ยังโหลดไม่ได้ ≠ ไม่เคยหลุด
 // ผลจาก action=state ครั้งเดียว -> ค่าสด + ค่าตั้งของเครื่อง + คำสั่งค้าง (Apps Script รุ่นเก่าไม่มี devices/pend = คงของเดิม)
