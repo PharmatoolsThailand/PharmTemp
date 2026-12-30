@@ -38,8 +38,10 @@ ntfOpenChat();                                    // เปิดจากกา
 PTSYNC.hydrate().then(() => ntfDeepLink());       // แล้วดึงของสดจากชีตทับทันที (auto-retry ถ้าพลาด) · เครื่องใหม่: ลองเปิดตู้อีกครั้งหลังได้ค่าตั้ง
 addEventListener("hashchange", () => { _ntfDeep = false; if(!ntfOpenChat()) ntfDeepLink(); });
 // แอพเปิดอยู่แล้ว กดแจ้งเตือน -> service worker ส่งข้อความมาให้สลับไปหน้าแชท
+// push เข้าตอนหน้านี้มองเห็นอยู่ -> Firebase ส่งต่อมาที่นี่แทนการเด้ง (fcmInPage ใน push.js)
 if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
   if(e.data && e.data.type === "pt-open-alerts"){ view = "alerts"; try{ setActiveNav(); }catch(_){} render(); if(typeof afRefreshNow === "function") afRefreshNow(); }
+  else if(e.data && e.data.isFirebaseMessaging && e.data.messageType === "push-received" && typeof fcmInPage === "function") fcmInPage(e.data.data);
 });
 
 // รีเฟรชอัตโนมัติ — ดึงครั้งเดียว ทุกส่วนของหน้าอ่านสำเนาเดียวกัน:

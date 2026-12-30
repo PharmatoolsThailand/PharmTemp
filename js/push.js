@@ -47,15 +47,25 @@ async function fcmEnable(){
     const reg = await navigator.serviceWorker.register("firebase-messaging-sw.js");
     const token = await messaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: reg });
     if(!token) return { ok:false, why:"no-token" };
-    messaging.onMessage(payload => {       // push เข้าขณะเปิดเว็บ -> ดึงค่าสดทันที (realtime): afScan ในนั้นอัปเดตแชท/การ์ดเอง
-      const d = payload.data || {};
-      if(typeof tickLive === "function"){ try{ tickLive(); }catch(e){} }
-      else { try{ if(typeof afFire === "function") afFire({ icon:"🔔", name:d.title || "PharmTemp", ns:d.body || "" }); }catch(e){} }
-    });
     try{ localStorage.setItem("pt_fcm_token", token); }catch(e){}
     await fcmSendToken(token);
     return { ok:true, token };
   }catch(e){ return { ok:false, why: e.message || "error" }; }
+}
+
+// push เข้าตอนหน้าเว็บนี้ "มองเห็นอยู่": Firebase ใน SW ไม่เด้งเอง (ไม่เรียก onBackgroundMessage) แต่ส่งข้อมูลมาให้หน้าเว็บ
+// (main.js รับ message isFirebaseMessaging) — เดิมรับด้วย onMessage ที่ตั้งเฉพาะรอบที่กด 🔔 -> โหลดหน้าใหม่แล้วแจ้งเตือนหายเงียบ
+// -> เด้งเองด้วยค่าชุดเดียวกับ SW + ดึง state ทันที (log ลงก่อน push เสมอ) ให้แชทขึ้นข้อความเดียวกันเลย
+function fcmInPage(d){
+  d = d || {};
+  if(typeof tickLive === "function"){ try{ tickLive(); }catch(e){} }
+  try{
+    if(typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    navigator.serviceWorker.getRegistration().then(reg => {
+      if(reg) reg.showNotification(d.title || "PharmTemp แจ้งเตือน", { body: d.body || "", icon: "icon-192.png", badge: "badge-96.png",
+        tag: "pt-fcm", renotify: true, lang: "th", data: { link: d.link || "./index.html" } });
+    }).catch(() => {});
+  }catch(e){}
 }
 
 // ส่ง token ขึ้น Apps Script (action=subpush) เก็บไว้ยิง push — server ต้อง deploy รุ่นที่รู้จัก subpush แล้ว
